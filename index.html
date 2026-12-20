@@ -879,58 +879,128 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     box(17.0, 17.39, D, 7.3, Z0, Z1, M.jaali, g); box(17.39, 18.02, D, 7.3, Z0, Z1, M.brick, g); box(18.15, 19.19, D, 7.3, Z0, Z1, M.jaali, g);
     // slanted jaali wall between the tree void and the upper seating
     obox(17.91, 2.55, 20.89, 2.2, 0.26, D, 6.0, M.jaali, g);
-    // south tower (interactive gallery): alley wall with a tall opening, jaali on the field side, open below the end beam
-    box(21.81, 23.56, D, 7.7, Z0, Z1, M.jaali, g); box(23.69, 24.08, D, 7.7, Z0, Z1, M.brick, g); box(24.23, 24.5, D, 7.7, Z0, Z1, M.jaali, g);
-    box(24.5, 26.85, 6.6, 8.6, Z0, Z1, M.jaali, g);
-    box(26.85, 27.18, H, 8.6, Z0, Z1, M.brick, g); box(27.31, 29.54, H, 8.6, Z0, Z1, M.jaali, g); box(29.67, 30.12, H, 8.6, Z0, Z1, M.brick, g);
-    box(25.75, 30.14, H, 8.6, 3.94, 4.2, M.jaali, g);
-    tag(box(26.87, 27.26, H, 8.6, 3.81, 4.2, M.conc, g), 'column'); tag(box(29.77, 30.14, H, 8.6, 3.68, 4.2, M.conc, g), 'column');
-    box(29.9, 30.14, 6.6, 8.6, Z1, 3.68, M.jaali, g);
+    // south tower (interactive gallery): alley wall with a tall opening, jaali on the field side, open below the end beam;
+    // all of it 8.2 m high under the level teal canopy, as in the west elevation
+    box(21.81, 23.56, D, 8.2, Z0, Z1, M.jaali, g); box(23.69, 24.08, D, 8.2, Z0, Z1, M.brick, g); box(24.23, 24.5, D, 8.2, Z0, Z1, M.jaali, g);
+    box(24.5, 26.85, 6.6, 8.2, Z0, Z1, M.jaali, g);
+    box(26.85, 27.18, H, 8.2, Z0, Z1, M.brick, g); box(27.31, 29.54, H, 8.2, Z0, Z1, M.jaali, g); box(29.67, 30.12, H, 8.2, Z0, Z1, M.brick, g);
+    box(25.75, 30.14, H, 8.2, 3.94, 4.2, M.jaali, g);
+    tag(box(26.87, 27.26, H, 8.2, 3.81, 4.2, M.conc, g), 'column'); tag(box(29.77, 30.14, H, 8.2, 3.68, 4.2, M.conc, g), 'column');
+    box(29.9, 30.14, 6.6, 8.2, Z1, 3.68, M.jaali, g);
     g.children.forEach(function (c) { c.position.z -= Z1F; });
   })();
 
   // ---------- steel canopies, cage, lanterns ----------
+  // Outlines traced from the dashed overhead lines on the first-floor plan (Paraa) and checked against the
+  // exploded axonometric and the aerial photograph: each canopy is level, sits on its tower walls, and its
+  // free edge is a concave curve that sweeps from the field side back to the alley wall.
+  // Heights follow the west elevation: purple and teal on the 8.2 m towers, pink on the 7.3 m forum wall,
+  // the cage lower over the stair tower.
   (function () {
     var g = G.canopy;
-    // heights and arcs estimated from the field-side and aerial photographs
-    var CP = {
-      purple: { x0: 3.2, x1: 8.5, z0: -0.3, z1: 4.1, arc: 's', xa: 6.1, zb: 0.6, prof: ramp(6.1, 8.62, 8.5, 8.22) },
-      pink: { x0: 12.7, x1: 21.0, xbr: 20.2, z0: -0.3, z1: 3.3, arc: 'n', xa: 16.4, zb: 0.25, prof: ramp(12.7, 7.22, 16.5, 7.72) },
-      teal: { x0: 21.6, x1: 30.6, z0: -0.3, z1: 4.2, arc: 'n', xa: 25.4, zb: 0.4, prof: ramp(21.6, 8.12, 25.4, 9.02) },
-      cage: { x0: 11.1, x1: 12.8, z0: 3.5, z1: 5.24, arc: 's', xa: 11.1, zb: 3.5, prof: ramp(11.1, 7.1, 12.8, 6.35) }
-    };
-    canopy(CP.purple, M.purple, M.teal, g);
-    canopy(CP.pink, M.pink, M.purple, g);
-    canopy(CP.teal, M.teal, M.purple, g);
-    cyl(16.4, 3.3, 7.3, 3.15, 0.05, M.pink, g);
-    cyl(20.2, 6.0, 7.3, 2.28, 0.05, M.pink, g);
-    // teal cage over the stair tower, with its roof reaching over the arch bay
-    var y0 = 4.6, y1 = 7.1;
-    [[8.4, 3.5, y0], [8.4, 5.9, y0], [11.1, 5.9, y0], [11.1, 3.5, 3.3], [12.7, 3.5, 3.3]].forEach(function (p) {
-      box(p[0], p[0] + 0.1, p[2], CP.cage.prof(p[0] + 0.05), p[1], p[1] + 0.1, M.teal, g);
-    });
-    box(8.4, 11.2, y1 - 0.3, y1, 5.9, 6.0, M.teal, g);
-    box(8.4, 11.2, y1 - 0.3, y1, 3.5, 3.6, M.teal, g);
-    box(8.4, 8.5, y1 - 0.3, y1, 3.6, 5.9, M.teal, g);
-    box(11.1, 11.2, y1 - 0.3, y1, 3.6, 5.9, M.teal, g);
-    // the roof over the arch bay: an arc in plan that also dips toward the south
-    ringBand(canopyOutline(CP.cage), CP.cage.prof, 0.1, 0.3, M.teal, g);
-    for (var x = 8.9, i = 0; x < 12.6; x += 0.5, i++) {
-      if (x > 11.0 && x < 11.3) continue;
-      if (x < 11.1) { box(x - 0.035, x + 0.035, y1 - 0.2, y1 - 0.1, 3.6, 5.9, i % 3 === 1 ? M.purple : M.teal, g); continue; }
-      var hc = CP.cage.prof(x), zc = canopyFront(CP.cage, x) - 0.1;
-      if (zc - 3.6 > 0.25) box(x - 0.035, x + 0.035, hc - 0.2, hc - 0.1, 3.6, zc, i % 3 === 1 ? M.purple : M.teal, g);
+    // smooth curve through traced points (Catmull-Rom), sampled about every 0.25 m
+    function smooth(P) {
+      var out = [], n = P.length;
+      for (var i = 0; i < n - 1; i++) {
+        var p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
+        var m = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 0.25));
+        for (var k = 0; k < m; k++) {
+          var t = k / m, t2 = t * t, t3 = t2 * t;
+          out.push([0, 1].map(function (j) {
+            return 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+          }));
+        }
+      }
+      out.push(P[n - 1].slice());
+      return out;
     }
-    box(8.5, 11.1, y0, y1 - 0.3, 5.93, 5.97, M.mesh, g, true);
-    box(8.43, 8.47, y0, y1 - 0.3, 3.6, 5.9, M.mesh, g, true);
-    lantern(11.6, 5.6, 4.6, CP.cage.prof(11.6) - 0.25, M.lanternA, g);
-    lantern(12.1, 4.9, 3.9, CP.cage.prof(12.1) - 0.25, M.lanternB, g);
-    lantern(11.4, 4.4, 4.0, CP.cage.prof(11.4) - 0.25, M.lanternC, g);
-    lantern(6.2, 7.3, 2.6, CP.purple.prof(6.2) - 0.37, M.lanternB, g);
-    lantern(16.4, 6.2, 1.6, CP.pink.prof(16.4) - 0.37, M.lanternA, g);
-    lantern(18.2, 6.5, 2.6, CP.pink.prof(18.2) - 0.37, M.lanternB, g);
-    lantern(23.6, 7.4, 2.9, CP.teal.prof(23.6) - 0.37, M.lanternA, g);
-    lantern(24.5, 6.9, 1.8, CP.teal.prof(24.5) - 0.37, M.lanternB, g);
+    function flat(h) { return function () { return h; }; }
+    // z-intervals of the outline along the line x = const
+    function spans(pts, x) {
+      var zs = [];
+      for (var i = 0; i < pts.length; i++) {
+        var a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[0] <= x && b[0] > x) || (b[0] <= x && a[0] > x)) zs.push(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]));
+      }
+      zs.sort(function (p, q) { return p - q; });
+      var r = [];
+      for (var k = 0; k + 1 < zs.length; k += 2) r.push([zs[k], zs[k + 1]]);
+      return r;
+    }
+    function canopyPlan(pts, top, depth, mat, mat2, step) {
+      ringBand(pts, flat(top), 0.14, depth, mat, g);
+      var xs = pts.map(function (p) { return p[0]; });
+      var lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs), i = 0;
+      for (var x = lo + 0.45; x < hi - 0.3; x += step, i++) {
+        spans(pts, x).forEach(function (s) {
+          if (s[1] - s[0] > 0.45) box(x - 0.04, x + 0.04, top - 0.3, top - 0.2, s[0] + 0.14, s[1] - 0.14, i % 3 === 1 ? mat2 : mat, g);
+        });
+      }
+    }
+    var A = -0.05; // outer face of the alley wall
+    // purple, over the curatorial tower: straight north end and field edge on the slanted jaali,
+    // then the curve back to the alley wall at x 8.9
+    var purple = [[3.63, A], [8.91, A], [8.91, 0.24]].concat(
+      smooth([[8.91, 0.24], [8.55, 0.25], [8.12, 0.3], [7.69, 0.42], [7.36, 0.55], [7.04, 0.71], [6.77, 0.87], [6.53, 1.05], [6.31, 1.25], [6.08, 1.57]]).slice(1),
+      [[3.63, 1.9]]);
+    // pink, over the forum: starts as a point on the alley wall, curves out to the slanted jaali,
+    // ends in a diagonal back to the alley wall at x 19.2
+    var pink = [[12.64, A], [19.19, A], [20.92, 2.05], [17.91, 2.4]].concat(
+      smooth([[17.91, 2.4], [17.0, 1.74], [16.0, 1.2], [15.0, 0.77], [14.0, 0.47], [13.0, 0.3], [12.64, 0.22]]).slice(1));
+    // teal, over the gallery tower: square south end, field edge on the tower jaali from x 25.7,
+    // and a long curve back to the alley wall at x 22.0
+    var teal = [[21.81, A], [30.14, A], [30.14, 3.92], [25.72, 3.92]].concat(
+      smooth([[25.72, 3.92], [25.7, 3.82], [25.51, 3.07], [25.27, 2.53], [24.97, 1.99], [24.46, 1.42], [23.92, 0.96], [23.0, 0.5], [22.03, 0.26]]).slice(1),
+      [[21.81, 0.24]]);
+    canopyPlan(purple, 8.62, 0.42, M.purple, M.teal, 0.55);
+    canopyPlan(pink, 7.72, 0.42, M.pink, M.purple, 0.55);
+    canopyPlan(teal, 8.62, 0.42, M.teal, M.purple, 0.55);
+
+    // teal cage over the stair: from the stair-core jaali (alley side) to the top of the stair tower
+    // (field side); mesh on the tower face, posts on the north side, and a curved south edge
+    // carried by a straight chord and zigzag struts (photos: tower from the field and from the south)
+    var CT = 6.8, CB = 4.4, front = 6.13;
+    var curve = smooth([[12.98, 1.53], [12.95, 1.8], [12.49, 2.36], [12.16, 2.85], [11.89, 3.39], [11.68, 3.99], [11.51, 4.58], [11.43, 5.12], [11.42, 5.66], [11.44, front]]);
+    var cage = [[9.18, 1.53]].concat(curve, [[8.73, front], [8.7, 5.66], [8.76, 5.12], [8.89, 4.09], [9.03, 2.85], [9.16, 1.77]]);
+    ringBand(cage, flat(CT), 0.12, 0.38, M.teal, g);
+    for (var x = 9.45, i = 0; x < 12.8; x += 0.5, i++) {
+      spans(cage, x).forEach(function (s) {
+        if (s[1] - s[0] > 0.4) box(x - 0.035, x + 0.035, CT - 0.26, CT - 0.16, s[0] + 0.12, s[1] - 0.12, i % 3 === 1 ? M.purple : M.teal, g);
+      });
+    }
+    // field face: mesh panel on the tower, framed
+    box(8.78, 11.39, CB, CT - 0.38, front - 0.1, front - 0.06, M.mesh, g, true);
+    [8.73, 9.6, 10.5, 11.34].forEach(function (px) { box(px, px + 0.1, CB, CT - 0.38, front - 0.12, front - 0.02, M.teal, g); });
+    box(8.73, 11.44, CB, CB + 0.08, front - 0.12, front - 0.02, M.teal, g);
+    // posts: south-front corner and back corner on the stair-core jaali; north side posts from the deck
+    box(11.36, 11.46, CB, CT - 0.38, front - 0.22, front - 0.12, M.teal, g);
+    box(12.86, 12.96, 4.6, CT - 0.38, 1.56, 1.66, M.teal, g);
+    box(9.14, 9.22, 4.6, CT - 0.38, 1.56, 1.66, M.teal, g);
+    [[9.03, 2.85], [8.95, 3.5], [8.89, 4.09], [8.82, 4.62], [8.76, 5.12]].forEach(function (p) { box(p[0] - 0.035, p[0] + 0.035, 3.3, CT - 0.38, p[1] - 0.035, p[1] + 0.035, M.teal, g); });
+    // chord under the curved south edge, with zigzag struts up to the fascia
+    var c0 = [11.42, front - 0.17], c1 = [12.91, 1.61], CY = 6.0;
+    obox(c0[0], c0[1], c1[0], c1[1], 0.08, CY - 0.1, CY, M.teal, g);
+    var nz = 8;
+    for (var k = 0; k < nz; k++) {
+      var u = (k + 0.5) / nz, cx = c0[0] + (c1[0] - c0[0]) * u, cz = c0[1] + (c1[1] - c0[1]) * u;
+      // nearest point on the curved edge
+      var best = curve[0], bd = 1e9;
+      curve.forEach(function (q) { var d = Math.hypot(q[0] - cx, q[1] - cz); if (d < bd) { bd = d; best = q; } });
+      var lean = (k % 2 ? 1 : -1) * 0.35, tz = Math.min(front - 0.2, Math.max(1.6, best[1] + lean)), tx = curve.reduce(function (a, q) { return Math.abs(q[1] - tz) < Math.abs(a[1] - tz) ? q : a; })[0];
+      var len = Math.hypot(tx - cx, tz - cz, CT - 0.4 - CY);
+      var m = new THREE.Mesh(new THREE.BoxGeometry(0.06, len, 0.06), k % 3 === 1 ? M.purple : M.teal);
+      m.position.set((tx + cx) / 2, (CT - 0.4 + CY) / 2, (tz + cz) / 2);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(tx - cx, CT - 0.4 - CY, tz - cz).normalize());
+      m.castShadow = true; g.add(m);
+    }
+    lantern(10.2, 5.4, 4.6, CT - 0.3, M.lanternA, g);
+    lantern(11.75, 5.3, 3.1, CT - 0.3, M.lanternB, g);
+    lantern(11.95, 4.7, 2.5, CT - 0.3, M.lanternC, g);
+    lantern(6.7, 7.0, 0.85, 8.62 - 0.37, M.lanternB, g);
+    lantern(16.8, 6.3, 0.95, 7.72 - 0.37, M.lanternA, g);
+    lantern(18.9, 6.5, 1.45, 7.72 - 0.37, M.lanternB, g);
+    lantern(26.8, 7.4, 2.6, 8.62 - 0.37, M.lanternA, g);
+    lantern(28.2, 6.9, 1.5, 8.62 - 0.37, M.lanternB, g);
   })();
 
   // ---------- site ----------
