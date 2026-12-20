@@ -154,7 +154,9 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     <div class="views" id="views">
       <button type="button" data-view="aerial">鳥瞰</button>
       <button type="button" data-view="field">從空地看</button>
+      <button type="button" data-view="threshold">廊下</button>
       <button type="button" data-view="deck">站上平台</button>
+      <button type="button" data-view="gallery">展廊</button>
       <button type="button" data-view="alley">巷道側</button>
       <button type="button" data-view="top">正上方</button>
     </div>
@@ -246,7 +248,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     </section>
     <section class="card">
       <h2>模型的限制</h2>
-      <p class="note">量體依ArchDaily刊載的平面、剖面、立面、軸測圖與City Syntax的照片推估。擬真模式是瀏覽器即時算圖，磚、混凝土、泥土地和鐵皮屋頂的材質都是程式生成的示意，不是照片。孔洞磚牆以貼圖示意，樓梯與內部隔間都簡化過；遮棚的弧線與高低起伏、平台邊緣的折線是依照片估的；周邊房屋與背景高樓只是示意，不代表實際位置。模型提案中的孔洞磚砌法、外圈聚落與天際線背板，同樣是推估與示意。空地的輪廓與指北針依Google Maps衛星影像量測，南北約50m、東西約28m。衛星影像底圖以圖上的20m比例尺對位，與模型之間可能有數公尺的偏差，拍攝日期不明。</p>
+      <p class="note">量體依ArchDaily刊載的平面、剖面、立面、軸測圖與City Syntax的照片推估。擬真模式是瀏覽器即時算圖，磚、混凝土、泥土地和鐵皮屋頂的材質都是程式生成的示意，不是照片。擬真模式依樣牆推估砌法，逐塊建立孔洞磚牆。圖解與素模主要使用貼圖。樓梯與內部隔間經過簡化。遮棚平面與平台折線依圖面和照片推估。周邊房屋與背景高樓只是示意，不代表實際位置。模型提案中的孔洞磚砌法、外圈聚落與天際線背板，同樣是推估與示意。空地的輪廓與指北針依Google Maps衛星影像量測，南北約50m、東西約28m。衛星影像底圖以圖上的20m比例尺對位，與模型之間可能有數公尺的偏差，拍攝日期不明。</p>
     </section>
   </aside>
 </div>
@@ -791,7 +793,22 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     // tree in its planting bed, under the void in the deck
     box(17.95, 21.85, 0.15, 0.45, 0.25, 0.37, M.conc, g); box(17.95, 21.85, 0.15, 0.45, 1.73, 1.85, M.conc, g);
     box(17.95, 18.07, 0.15, 0.45, 0.37, 1.73, M.conc, g); box(21.73, 21.85, 0.15, 0.45, 0.37, 1.73, M.conc, g);
-    box(18.07, 21.73, 0.15, 0.4, 0.37, 1.73, M.earth, g, true);
+    var bed = box(18.07, 21.73, 0.15, 0.4, 0.37, 1.73, M.earth, g, true);
+    bed.receiveShadow = true;
+    // Sparse leaf litter within the existing planter, in one instanced draw.
+    var litterMat = std({ color: 0xffffff, roughness: 1, side: THREE.DoubleSide });
+    litterMat.clippingPlanes = [clip];
+    var litter = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), litterMat, small ? 72 : 150);
+    var leaf = new THREE.Object3D(), sd = 137;
+    function random() { sd = sd * 16807 % 2147483647; return sd / 2147483647; }
+    for (var li = 0; li < litter.count; li++) {
+      leaf.position.set(18.16 + random() * 3.48, 0.404, 0.44 + random() * 1.2);
+      leaf.scale.set(0.025 + random() * 0.043, 0.004, 0.007 + random() * 0.011);
+      leaf.rotation.y = random() * Math.PI;
+      leaf.updateMatrix(); litter.setMatrixAt(li, leaf.matrix);
+      litter.setColorAt(li, new THREE.Color([0x785934, 0xb49552, 0x504022, 0x897934][li % 4]).convertSRGBToLinear());
+    }
+    litter.receiveShadow = true; g.add(litter); realisticTrees.push(litter);
     cyl(20.55, 0.15, 5.4, 1.25, 0.09, M.trunk, g);
     schematicTrees.push(g.children[g.children.length - 1]);
     regionalTree(20.55, 0.15, 1.25, 6.2, 1.15, 'neem', g, 2041);
@@ -1007,13 +1024,15 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   (function () {
     var g = G.site;
     function tile(geo, k) { var uv = geo.attributes.uv, pr = geo.parameters, r = pr.height ? pr.height / pr.width : 1; for (var i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * k * r); return geo; }
-    var earth = new THREE.Mesh(tile(new THREE.PlaneGeometry(900, 900), 900 / 8), M.earth);
+    var earth = new THREE.Mesh(tile(new THREE.PlaneGeometry(900, 900), 900 / T), M.earth);
     earth.rotation.x = -Math.PI / 2; earth.position.set(15, -0.06, 10); earth.receiveShadow = true; g.add(earth);
-    var field = new THREE.Mesh(tile(new THREE.PlaneGeometry(40, 24.5), 40 / 8), M.field);
+    var fieldGeo = new THREE.PlaneGeometry(40, 24.5);
+    fieldGeo.setAttribute('uv2', fieldGeo.attributes.uv.clone());
+    var field = new THREE.Mesh(tile(fieldGeo, 40 / T), M.field);
     field.rotation.x = -Math.PI / 2; field.position.set(19.4, 0, 16.2); field.receiveShadow = true; g.add(field);
-    var alley = new THREE.Mesh(tile(new THREE.PlaneGeometry(52, 2.2), 52 / 8), M.alley);
+    var alley = new THREE.Mesh(tile(new THREE.PlaneGeometry(52, 2.2), 52 / T), M.alley);
     alley.rotation.x = -Math.PI / 2; alley.position.set(16, -0.02, -1.3); alley.receiveShadow = true; g.add(alley);
-    var st = new THREE.Mesh(tile(new THREE.CircleGeometry(5, 48), 10 / 8), M.stage);
+    var st = new THREE.Mesh(tile(new THREE.CircleGeometry(5, 48), 10 / T), M.stage);
     st.rotation.x = -Math.PI / 2; st.position.set(10.5, 0.04, 11.5); st.receiveShadow = true; g.add(st);
   })();
 
@@ -1043,8 +1062,6 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     var roofCols = [0x85563f, 0x6f777d, 0x8c8172, 0x5f7180, 0x96603f, 0x787c72];
     var wc = [], rc = [];
     cells.forEach(function (c, i) {
-      m4.makeScale(c[2], c[4], c[3]); m4.setPosition(c[0] + c[2] / 2, c[4] / 2, c[1] + c[3] / 2);
-      walls.setMatrixAt(i, m4);
       wc.push(wallCols[Math.floor(c[5] * wallCols.length)]);
       // low-pitched sheet roofs, tilted one way or the other
       var tilt = (((c[5] * 13.7) % 1) - 0.5) * 0.22, alongX = ((c[5] * 5.1) % 1) > 0.5;
@@ -1053,6 +1070,14 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       scl.set(c[2] + 0.5, 0.12, c[3] + 0.5);
       m4.compose(pos, q, scl);
       roofs.setMatrixAt(i, m4);
+      // Match top corners to the underside of the sloped sheet, leaving
+      // bottom corners below grade. Avoid a daylight gap along the high eave.
+      var slope = Math.tan(tilt), eave = pos.y - 0.06 / Math.cos(tilt);
+      var drop = Math.abs(slope) * (alongX ? c[3] : c[2]) / 2;
+      m4.makeScale(c[2], eave + drop, c[3]);
+      m4.elements[alongX ? 9 : 1] = slope * (alongX ? -c[3] : c[2]);
+      m4.setPosition(pos.x, (eave - drop) / 2, pos.z);
+      walls.setMatrixAt(i, m4);
       rc.push(roofCols[Math.floor(((c[5] * 7.3) % 1) * roofCols.length)]);
     });
     walls.castShadow = roofs.castShadow = true; walls.receiveShadow = roofs.receiveShadow = true;
@@ -1104,7 +1129,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   var peopleMaps = [], peopleWorld = new THREE.Vector3();
   function syncPeople() {
     var show = mode === 'real' && peopleReady;
-    photoPeople.forEach(function (p) { p.visible = show; });
+    photoPeople.forEach(function (p) { p.visible = show; p.userData.feet.visible = show; });
     scalePeople.forEach(function (p) { p.visible = !show; });
   }
   function loadPeople() {
@@ -1125,14 +1150,28 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   (function () {
     var cols = [0xd8483e, 0xe98a2b, 0x3f7fbf, 0xc9418c, 0x3aa58a, 0xf0c33c, 0x6b57b8, 0xf2f0ea];
     var heads = reg('head', std({ color: 0x6b4a36 }));
+    var contact = document.createElement('canvas'); contact.width = contact.height = 64;
+    var ctx = contact.getContext('2d'), fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fade.addColorStop(0, 'rgba(0,0,0,0.66)'); fade.addColorStop(0.38, 'rgba(0,0,0,0.32)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fade; ctx.fillRect(0, 0, 64, 64);
+    var contactMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(contact),
+      transparent: true, depthWrite: false, clippingPlanes: [clip], polygonOffset: true,
+      polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    var patch = new THREE.PlaneGeometry(1.05, 0.63);
+    patch.rotateX(-Math.PI / 2);
     function person(x, y, z, k, child) {
-      var s = child ? 0.72 : 1;
+      if (y === 0 && Math.hypot(x - 10.5, z - 11.5) < 5) y = 0.04;
+      var s = (child ? 0.72 : 1) * (0.97 + (k % 4) * 0.018);
       loadPeople();
-      var photoMat = new THREE.MeshStandardMaterial({ map: peopleMaps[k % 6],
+      var photoMat = new THREE.MeshStandardMaterial({ map: peopleMaps[k % 6], color: 0xbab8b4,
         roughness: 1, side: THREE.DoubleSide, alphaTest: 0.25,
         clippingPlanes: [clip], clipShadows: true });
-      var photo = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * s, 1.65 * s), photoMat);
-      photo.position.set(x, y + 0.825 * s, z);
+      var photo = new THREE.Mesh(new THREE.PlaneGeometry(0.845 * s, 1.69 * s), photoMat);
+      // Tilt the shading normal toward skylight to keep a rotating cutout
+      // from going black when backlit. The silhouette itself stays upright.
+      var normals = photo.geometry.attributes.normal;
+      for (var v = 0; v < normals.count; v++) normals.setXYZ(v, 0, 0.8, 0.6);
+      photo.position.set(x, y + 0.823 * s, z);
       photo.castShadow = true; photo.receiveShadow = true; photo.visible = false;
       photo.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking,
         map: peopleMaps[k % 6], alphaTest: 0.25, side: THREE.DoubleSide,
@@ -1140,17 +1179,24 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       G.people.add(photo); photoPeople.push(photo);
       // Exclude rectangles from SSAO's override normal material (it ignores alpha).
       noAO.push(photo);
+      var feet = new THREE.Mesh(patch, contactMat);
+      feet.scale.setScalar(s); feet.position.set(x, y + 0.004, z);
+      if (x > 18 && x < 21.8 && y > 3) feet.rotation.z = Math.atan(0.4 / 3.8);
+      feet.visible = false; photo.userData.feet = feet; G.people.add(feet); noAO.push(feet);
+
       var b = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.2 * s, 1.25 * s, 10), reg('person', std({ color: cols[k % cols.length] })));
       b.position.set(x, y + 0.625 * s, z); b.castShadow = true; G.people.add(b); scalePeople.push(b);
       var hd = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 10, 8), heads);
       hd.position.set(x, y + 1.43 * s, z); hd.castShadow = true; G.people.add(hd); scalePeople.push(hd);
     }
-    [[6, 0, 9, 0], [9, 0, 12.5, 1, 1], [10.2, 0, 11.2, 3, 1], [12.4, 0, 10, 2], [15, 0, 16, 4], [17.2, 0, 13, 5, 1], [22, 0, 9, 6], [24.5, 0, 18, 0, 1], [27, 0, 12, 7], [13.5, 0, 20.5, 1], [19, 0, 22, 2, 1],
-     [14.5, 0.15, 2.3, 3], [16.2, 0.15, 1.4, 5, 1], [26.5, 0.15, 5.2, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
+    [[4.4, 0, 7.5, 0], [9, 0, 12.5, 1, 1], [10.2, 0, 11.2, 3, 1], [12.4, 0, 10, 2],
+     [14.2, 0, 15, 4], [15.1, 0, 14.55, 5, 1], [22, 0, 9, 6], [28.4, 0, 12.5, 5, 1],
+     [27.5, 0, 12, 7], [2.7, 0.15, 2.6, 1], [29, 0.15, 1.75, 2, 1],
+     [14.0, 0.15, 0.95, 3], [14.85, 0.15, 1.45, 5, 1], [25.7, 0, 6.2, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
     var gDeck = new THREE.Group(); G.people.add(gDeck); G.peopleDeck = gDeck;
     var keep = G.people;
     G.people = gDeck;
-    [[14.2, 3.3, 3.0, 2], [15.6, 3.3, 4.1, 3, 1], [16.6, 3.3, 2.4, 0], [19.2, 3.43, 3.6, 5, 1], [2.4, 4.3, 2.2, 6], [27.6, 4.3, 1.8, 3], [22.6, 3.7, 3.0, 1, 1], [9.8, 3.3, 4.8, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
+    [[13.85, 3.3, 1.25, 2], [16.2, 3.3, 1.1, 3, 1], [15.5, 3.3, 1.55, 0], [19.2, 3.3 + 1.2 * 0.4 / 3.8, 2.9, 5, 1], [2.4, 4.3, 2.2, 6], [29.15, 4.3, 3.15, 3], [22.6, 3.7, 1.3, 1, 1], [8.1, 3.3, 3.2, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
     G.people = keep;
   })();
 
@@ -1174,6 +1220,74 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   boxFill.rotation.x = -Math.PI / 2;
   G.box.add(boxLine); G.box.add(boxFill); G.box.visible = false; noAO.push(boxFill);
 
+  // Match the stagger and pitch of the 1:10 specimen. Keep one draw per wall
+  // and the original meshes/transforms so clips, layers and the model box still work.
+  var screens = [];
+  function perforate(wall, cube) {
+    var dims = wall.geometry.parameters, acrossZ = dims.depth > dims.width;
+    var span = acrossZ ? dims.depth : dims.width, depth = acrossZ ? dims.width : dims.depth;
+    var pitch = 0.7 / 9, y0 = wall.position.y - dims.height / 2, y1 = y0 + dims.height;
+    var left = (acrossZ ? wall.position.z : wall.position.x) - span / 2, right = left + span;
+    var xyz = [], uv = [], colors = [], indices = [], src = cube.attributes.position;
+    var seed = 17 + Math.round(100 * span);
+    function block(a, b, bottom, top, row, col) {
+      var base = xyz.length / 3;
+      seed = seed * 16807 % 2147483647;
+      var tone = 0.76 + seed / 2147483647 * 0.35;
+      for (var i = 0; i < src.count; i++) {
+        var u = src.getX(i) + 0.5, v = src.getY(i) + 0.5;
+        var x = a + (b - a) * u - left - span / 2;
+        var z = src.getZ(i) * depth, y = bottom + (top - bottom) * v;
+        xyz.push(acrossZ ? -z : x, y - wall.position.y, acrossZ ? x : z);
+        var n = cube.attributes.normal, end = n.getX(i) !== 0, bed = n.getY(i) !== 0;
+        var light = tone * (end ? 0.51 : bed ? 0.68 : 1);
+        colors.push(light, light, light);
+        // Stay inside one brick in the atlas; recessed ends are darker than the faces.
+        uv.push((col + (end ? src.getZ(i) + 0.5 : u)) / 4,
+                (row + (bed ? src.getZ(i) + 0.5 : v)) / 12);
+      }
+      for (var j = 0; j < cube.index.count; j++) indices.push(base + cube.index.getX(j));
+    }
+    for (var r = Math.floor((y0 - 0.85) / pitch); ; r++) {
+      var y = 0.85 + r * pitch;
+      if (y >= y1 - 0.0001) break;
+      if (y + pitch <= y0 + 0.0001) continue;
+      var origin = 2.25 - (r & 1) * 0.18;
+      for (var k = Math.floor((left - origin) / 0.36); ; k++) {
+        var start = origin + k * 0.36;
+        if (start >= right) break;
+        var a = Math.max(left, start), b = Math.min(right, start + 0.24);
+        if (b - a > 0.005) block(a, b, Math.max(y, y0), Math.min(y + pitch, y1), r, k);
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices); geo.computeVertexNormals();
+    return geo;
+  }
+  function collectScreens() {
+    if (screens.length) return;
+    [G.ground, G.deck, G.upper].forEach(function (group) {
+      group.traverse(function (m) {
+        if (m.material === M.jaali) screens.push({ wall: m, flat: m.geometry });
+      });
+    });
+  }
+  function syncScreens() {
+    var cube;
+    screens.forEach(function (s) {
+      if (mode === 'real' && !s.solid) {
+        if (!cube) cube = new THREE.BoxGeometry(1, 1, 1);
+        s.solid = perforate(s.wall, cube);
+      }
+      s.wall.geometry = mode === 'real' ? s.solid : s.flat;
+    });
+    if (cube) cube.dispose();
+    M.jaali.vertexColors = mode === 'real';
+  }
+
   // ---------- light ----------
   var hemi = new THREE.HemisphereLight(0xdfe9f2, 0x8f8576, 0.5);
   scene.add(hemi);
@@ -1183,13 +1297,14 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   sun.shadow.mapSize.set(ms, ms);
   sun.shadow.camera.left = -34; sun.shadow.camera.right = 34; sun.shadow.camera.top = 34; sun.shadow.camera.bottom = -34;
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 220;
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.04;
   sun.target.position.set(15.5, 0, 8);
   scene.add(sun); scene.add(sun.target);
   // warm lights for the evening: three under the canopies, three in the ground-floor rooms
-  var lamps = [[11.8, 5.3, 4.9], [16.8, 6.2, 1.8], [24.0, 7.0, 2.4], [3.6, 2.5, 1.9], [15.6, 2.5, 1.9], [27.2, 2.5, 1.9]].map(function (p) {
-    var l = new THREE.PointLight(0xffb066, 0, 15, 2);
-    l.position.set(p[0], p[1], p[2]); l.visible = false; scene.add(l);
+  var lamps = [[10.2, 5.23, 4.6], [16.8, 6.1, 0.95], [26.8, 7.2, 2.6], [3.6, 2.5, 1.9], [15.6, 2.5, 1.9], [27.2, 2.5, 1.9]].map(function (p) {
+    var l = new THREE.PointLight(0xffb779, 0, 9, 2);
+    l.position.set(p[0], p[1], p[2]); l.visible = false;
+    (p[1] > 3 ? G.canopy : G.ground).add(l);
     return l;
   });
 
@@ -1199,14 +1314,31 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: [
       'uniform vec3 zen; uniform vec3 hor; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vDir;',
+      'float hash21(vec2 p){',
+      '  vec3 q = fract(p.xyx * vec3(0.1031,0.11369,0.13787));',
+      '  q += dot(q, q.yzx + 19.19); return fract((q.x + q.y) * q.z);',
+      '}',
+      'float mist(vec2 p){',
+      '  vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);',
+      '  return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),',
+      '             mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);',
+      '}',
+      'float cloud(vec2 p){',
+      '  float f = 0.0, a = 0.5;',
+      '  for(int i=0; i<5; ++i){ f += a * mist(p); p = mat2(1.6,-1.2,1.2,1.6)*p+7.2; a *= 0.5; }',
+      '  return smoothstep(0.38,0.76,f);',
+      '}',
       'void main(){',
       '  vec3 d = normalize(vDir);',
       '  float h = max(d.y, 0.0);',
-      '  vec3 col = mix(hor, zen, pow(h, 0.42));',
-      '  col = mix(col, hor, exp(-h * 9.0) * 0.55);',
+      '  vec3 col = mix(hor, zen, pow(h, 0.32));',
+      '  col = mix(col, hor, exp(-h * 14.0) * 0.35);',
       '  float s = max(dot(d, normalize(sunDir)), 0.0);',
       '  float up = smoothstep(-0.06, 0.03, sunDir.y);',
       '  col += sunCol * (pow(s, 900.0) * 6.0 * up + pow(s, 40.0) * 0.22 + pow(s, 6.0) * 0.10) * mix(0.35, 1.0, up);',
+      '  vec2 uv = d.xz / (h + 0.055);',
+      '  float cover = cloud(uv * vec2(1.45,2.3)) * smoothstep(0.01,0.21,h);',
+      '  col = mix(col, hor * (0.78 + 0.26*up) + sunCol * (0.05 + 0.4*pow(s,8.0)), cover*0.55);',
       '  gl_FragColor = vec4(col, 1.0);',
       '  #include <tonemapping_fragment>',
       '  #include <encodings_fragment>',
@@ -1251,12 +1383,12 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       if (rep) t.repeat.set(rep, rep);
       return t;
     }
-    // grey brick, one tile = 1.6 m: eight courses of 0.4 m bricks
-    function brick(holes) {
+    // Solid bond, four stretchers by eight courses
+    function brick() {
       var c = cv(S), g = c.getContext('2d'), b = cv(S), gb = b.getContext('2d');
       var rows = 8, rh = S / rows, bw = S / 4, j = Math.max(2, 5 * u), bs = 9;
       function br() { bs = (bs * 16807) % 2147483647; return bs / 2147483647; }
-      if (!holes) { g.fillStyle = '#77736c'; g.fillRect(0, 0, S, S); }
+      g.fillStyle = '#817e75'; g.fillRect(0, 0, S, S);
       gb.fillStyle = '#4a4a4a'; gb.fillRect(0, 0, S, S);
       for (var r = 0; r < rows; r++) {
         var off = (r % 2) * bw / 2, y = r * rh;
@@ -1264,21 +1396,13 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
           var x = k * bw + off, v = 148 + br() * 44, w = br() * 12;
           g.fillStyle = 'rgb(' + Math.round(v + 3 + w * 0.2) + ',' + Math.round(v + 1) + ',' + Math.round(v - 3 - w * 0.3) + ')';
           gb.fillStyle = '#c6c6c6';
-          if (holes) {
-            g.fillRect(x, y, 158 * u, rh); gb.fillRect(x + j, y + j, 152 * u - j, rh - 2 * j);
-            g.fillStyle = 'rgb(' + Math.round(v - 5) + ',' + Math.round(v - 7) + ',' + Math.round(v - 11) + ')';
-            g.fillRect(x + 158 * u, y, 98 * u, rh);
-            g.clearRect(x + 166 * u, y + 26 * u, 82 * u, rh - 52 * u);
-          } else {
-            g.fillRect(x + j, y + j, bw - 2 * j, rh - 2 * j); gb.fillRect(x + j, y + j, bw - 2 * j, rh - 2 * j);
-          }
+          g.fillRect(x + j, y + j, bw - 2 * j, rh - 2 * j); gb.fillRect(x + j, y + j, bw - 2 * j, rh - 2 * j);
         }
       }
       g.globalCompositeOperation = 'source-atop';
       for (var r2 = 0; r2 < rows; r2++) {
         g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, r2 * rh + j, S, Math.max(1, 2 * u));
         g.fillStyle = 'rgba(0,0,0,0.14)'; g.fillRect(0, r2 * rh + rh - j - 2 * u, S, Math.max(1, 2 * u));
-        if (holes) { g.fillStyle = 'rgba(60,56,50,0.55)'; g.fillRect(0, r2 * rh, S, j * 0.6); }
       }
       g.globalCompositeOperation = 'source-over';
       blobs(c, 40, 40 * u, 170 * u, '40,36,30', 0.13);
@@ -1291,22 +1415,80 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       }
       g.globalCompositeOperation = 'source-over';
       speckle(c, 24); speckle(b, 34);
-      return { map: tex(c, false, 0.5), bump: tex(b, true, 0.5) };
+      var face = tex(c), height = tex(b, true);
+      face.repeat.set(0.8, 1.25); height.repeat.copy(face.repeat);
+      return { map: face, bump: height };
     }
-    var B = brick(false), J = brick(true);
+    // A periodic multi-scale surface, with broad compacted areas and fine aggregate.
+    function weather(c, strength) {
+      var size = c.width, ctx = c.getContext('2d');
+      var im = ctx.getImageData(0, 0, size, size), data = im.data;
+      var values = new Float32Array(size * size);
+      for (var n = 4, amp = strength; n <= size / 2; n *= 2, amp *= 0.82) {
+        var grid = new Float32Array(n * n);
+        for (var i = 0; i < grid.length; i++) grid[i] = (rnd() - 0.5) * amp;
+        for (var y = 0; y < size; y++) {
+          var fy = y * n / size, a = Math.floor(fy), b = (a + 1) % n;
+          fy -= a; fy *= fy * (3 - 2 * fy);
+          for (var x = 0; x < size; x++) {
+            var fx = x * n / size, l = Math.floor(fx), r = (l + 1) % n;
+            fx -= l; fx *= fx * (3 - 2 * fx);
+            values[y * size + x] += (grid[a*n+l]*(1-fx) + grid[a*n+r]*fx)*(1-fy)
+                                    + (grid[b*n+l]*(1-fx) + grid[b*n+r]*fx)*fy;
+          }
+        }
+      }
+      for (var j = 0; j < values.length; j++) {
+        var d = values[j];
+        data[4*j] += d; data[4*j+1] += d; data[4*j+2] += d * 0.92;
+      }
+      ctx.putImageData(im, 0, 0);
+    }
+    // Real screens have open joints in the geometry. The atlas only supplies
+    // the face and a narrow bed of mortar at the bottom of each course.
+    var jc = cv(512), jg = jc.getContext('2d');
+    for (var row = 0; row < 12; row++) {
+      var yj = row * 512 / 12;
+      jg.fillStyle = '#ada99f'; jg.fillRect(0, yj, 512, 44);
+      jg.fillStyle = '#827e74'; jg.fillRect(0, yj + 38, 512, 5);
+      jg.fillStyle = '#c2bfb4'; jg.fillRect(0, yj + 1, 512, 1);
+    }
+    weather(jc, 21); speckle(jc, 32);
+    // Paper ribs catch the light even with the lanterns switched off.
+    var paper = cv(256), pg = paper.getContext('2d');
+    pg.fillStyle = '#fff7ed'; pg.fillRect(0, 0, 256, 256);
+    for (var rib = 0; rib < 256; rib += 16) {
+      pg.fillStyle = '#bcaea2'; pg.fillRect(0, rib, 256, 2);
+      pg.fillStyle = '#ded2c5'; pg.fillRect(rib, 0, 1, 256);
+    }
+    speckle(paper, 14);
+    var wire = cv(512), wireG = wire.getContext('2d');
+    wireG.strokeStyle = '#ffffff'; wireG.lineWidth = 2.7;
+    for (var wi = -512; wi <= 1024; wi += 32) {
+      wireG.beginPath(); wireG.moveTo(wi, 0); wireG.lineTo(wi + 512, 512);
+      wireG.moveTo(wi, 0); wireG.lineTo(wi - 512, 512); wireG.stroke();
+    }
+    var B = brick();
     // board-marked concrete, one tile = 3.2 m
     var cc = cv(512), g1 = cc.getContext('2d'), cb = cv(512), g2 = cb.getContext('2d');
     g1.fillStyle = '#a9a69f'; g1.fillRect(0, 0, 512, 512); g2.fillStyle = '#808080'; g2.fillRect(0, 0, 512, 512);
     for (var y = 0; y < 512; y += 64) { g1.fillStyle = 'rgba(0,0,0,0.10)'; g1.fillRect(0, y, 512, 2); g2.fillStyle = '#5a5a5a'; g2.fillRect(0, y, 512, 2); }
     for (var s1 = 0; s1 < 16; s1++) { g1.fillStyle = 'rgba(60,55,48,0.05)'; g1.fillRect(rnd() * 512, 0, 6 + rnd() * 16, 512); }
     blobs(cc, 50, 30, 150, '50,46,40', 0.10); blobs(cc, 30, 30, 140, '255,252,244', 0.08);
-    speckle(cc, 20); speckle(cb, 46);
+    weather(cc, 25); speckle(cc, 24); speckle(cb, 34);
     // trodden earth, one tile = 8 m
     var dc = cv(S), g3 = dc.getContext('2d'), db = cv(512), g4 = db.getContext('2d');
-    g3.fillStyle = '#c0a27c'; g3.fillRect(0, 0, S, S); g4.fillStyle = '#808080'; g4.fillRect(0, 0, 512, 512);
+    g3.fillStyle = '#b39b7e'; g3.fillRect(0, 0, S, S); g4.fillStyle = '#808080'; g4.fillRect(0, 0, 512, 512);
     blobs(dc, 90, 30 * u, 230 * u, '118,92,62', 0.10); blobs(dc, 80, 30 * u, 220 * u, '238,220,186', 0.11);
     for (var p = 0; p < 700; p++) { g3.fillStyle = 'rgba(88,72,56,' + (0.15 + rnd() * 0.25).toFixed(2) + ')'; g3.beginPath(); g3.arc(rnd() * S, rnd() * S, (0.8 + rnd() * 2) * u, 0, 6.3); g3.fill(); }
-    speckle(dc, 18); blobs(db, 60, 20, 90, '40,40,40', 0.25); speckle(db, 60);
+    weather(dc, 23); speckle(dc, 35); blobs(db, 60, 20, 90, '40,40,40', 0.25); speckle(db, 60);
+    // One non-repeating layer for the field, separate from the 8 m dirt grain.
+    var dust = cv(S), dg = dust.getContext('2d');
+    dg.fillStyle = '#dddddd'; dg.fillRect(0, 0, S, S);
+    weather(dust, 38);
+    blobs(dust, 100, 15*u, 125*u, '100,86,72', 0.26);
+    blobs(dust, 84, 8*u, 116*u, '255,246,220', 0.35);
+    var soil = tex(dust, true);
     // corrugated sheet roof
     var rc = cv(256), g5 = rc.getContext('2d');
     for (var x = 0; x < 256; x++) { var v = Math.round(206 + 34 * Math.sin(x / 256 * Math.PI * 2 * 22)); g5.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g5.fillRect(x, 0, 1, 256); }
@@ -1321,7 +1503,16 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     blobs(wc, 22, 20, 90, '70,60,50', 0.16); blobs(wc, 8, 20, 60, '140,84,50', 0.22);
     g6.fillStyle = '#54453a'; g6.fillRect(96, 150, 44, 106);
     g6.fillStyle = '#39424b'; g6.fillRect(172, 150, 48, 40); g6.strokeStyle = '#8b8377'; g6.lineWidth = 3; g6.strokeRect(172, 150, 48, 40);
-    speckle(wc, 16);
+    for (var slat = 0; slat < 6; slat++) {
+      g6.fillStyle = '#676b67'; g6.fillRect(174, 154 + slat * 6, 44, 1);
+      g6.fillStyle = '#43362c'; g6.fillRect(98 + slat * 7, 152, 1, 104);
+    }
+    g6.fillStyle = '#968775'; g6.fillRect(90, 144, 56, 5);
+    var grime = g6.createLinearGradient(0, 0, 0, 256);
+    grime.addColorStop(0, 'rgba(35,28,24,0.64)'); grime.addColorStop(0.22, 'rgba(35,28,24,0)');
+    grime.addColorStop(0.75, 'rgba(35,28,24,0.04)'); grime.addColorStop(1, 'rgba(46,37,25,0.57)');
+    g6.fillStyle = grime; g6.fillRect(0, 0, 256, 256);
+    weather(wc, 24); speckle(wc, 20);
     // Fine timber grain and roof relief use linear data maps, not sRGB heights.
     var wood = cv(512), wg = wood.getContext('2d');
     wg.fillStyle = '#c3aa87'; wg.fillRect(0, 0, 512, 512);
@@ -1341,8 +1532,8 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     g7.fillStyle = '#b4b8ba'; g7.fillRect(0, 0, 256, 256);
     for (var ty = 0; ty < 16; ty++) for (var tx = 0; tx < 8; tx++) { g7.fillStyle = wins[Math.floor(rnd() * wins.length)]; g7.fillRect(tx * 32 + 4, ty * 16 + 3, 24, 9); }
     speckle(tc, 8);
-    return { brick: B.map, brickB: B.bump, jaali: J.map, jaaliB: J.bump, conc: tex(cc, false, 0.25), concB: tex(cb, true, 0.25),
-      wood: tex(wood, false, 0.5), woodB: tex(wood, true, 0.5), roofB: tex(roofB, true), dirt: tex(dc, false, 0.1), dirtB: tex(db, true, 0.1), roof: tex(rc), wall: tex(wc), tower: tex(tc) };
+    return { brick: B.map, brickB: B.bump, jaali: tex(jc), jaaliB: tex(jc, true), wire: tex(wire), paper: tex(paper), conc: tex(cc, false, 0.25), concB: tex(cb, true, 0.25),
+      soil: soil, wood: tex(wood, false, 0.5), woodB: tex(wood, true, 0.5), roofB: tex(roofB, true), dirt: tex(dc, false, 0.1), dirtB: tex(db, true, 0.1), roof: tex(rc), wall: tex(wc), tower: tex(tc) };
   }
   // plain white screen with the same holes, for the monochrome model
   var holesTex = (function () {
@@ -1361,17 +1552,17 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     cwall: 0xffffff, croof: 0xffffff, ctree: 0xffffff, ctrunk: 0xcfcbc1, leaf: 0xd8d4ca, trunk: 0xcfcbc1 };
   function realLook() {
     return {
-      brick: { hex: 0xffffff, map: R.brick, bump: R.brickB, bs: 0.024, rough: 0.96 },
-      jaali: { hex: 0xffffff, map: R.jaali, bump: R.jaaliB, bs: 0.024, rough: 0.96 },
+      brick: { hex: 0xe5e4e0, map: R.brick, bump: R.brickB, bs: 0.009, rough: 0.96 },
+      jaali: { hex: 0xf3f1ed, map: R.jaali, bump: R.jaaliB, bs: 0.005, rough: 0.96 },
       conc: { hex: 0xffffff, map: R.conc, bump: R.concB, bs: 0.004 },
       deck: { hex: 0xe2dccd, map: R.conc, bump: R.concB, bs: 0.009 },
-      pave: { hex: 0xc59a80, map: R.brick },
+      pave: { hex: 0xc59a80, map: R.brick, bump: R.brickB, bs: 0.008 },
       wood: { hex: 0x92724f, map: R.wood, bump: R.woodB, bs: 0.006, rough: 0.87 },
-      teal: { hex: 0x388e80, rough: 0.72 }, purple: { hex: 0x665088, rough: 0.72 }, pink: { hex: 0x9d4f71, rough: 0.72 },
-      mesh: { hex: 0x2fb9a2, op: 0.42 },
+      teal: { hex: 0x217464, rough: 0.48 }, purple: { hex: 0x563f77, rough: 0.48 }, pink: { hex: 0x853659, rough: 0.48 },
+      mesh: { hex: 0x207966, map: R.wire, op: 0.95 },
       leaf: { hex: 0x4a7d36 }, trunk: { hex: 0x4d3f31 }, ctrunk: { hex: 0x4d3f31 },
-      field: { hex: 0xffffff, map: R.dirt, bump: R.dirtB, bs: 0.012 }, earth: { hex: 0xcfc6b6, map: R.dirt }, alley: { hex: 0xa59d90, map: R.dirt }, stage: { hex: 0xc0563a, map: R.dirt },
-      cwall: { hex: 0xffffff, map: R.wall }, croof: { hex: 0xffffff, map: R.roof, bump: R.roofB, bs: 0.022, rough: 0.82 }, far: { hex: 0x8c8f94, op: 0.5 }
+      field: { hex: 0xffffff, map: R.dirt, bump: R.dirtB, bs: 0.012 }, earth: { hex: 0xcfc6b6, map: R.dirt }, alley: { hex: 0xa59d90, map: R.dirt }, stage: { hex: 0xc86752, map: R.dirt, bump: R.dirtB, bs: 0.006 },
+      cwall: { hex: 0xffffff, map: R.wall }, croof: { hex: 0xffffff, map: R.roof, bump: R.roofB, bs: 0.022, rough: 0.82 }, far: { hex: 0x8c8f94, map: R.tower }
     };
   }
   function applyLooks() {
@@ -1388,10 +1579,15 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       if (e.ei !== undefined) m.emissiveIntensity = mode === 'clay' ? 0 : e.ei;
       m.needsUpdate = true;
     });
+    [M.lanternA, M.lanternB, M.lanternC].forEach(function (m) {
+      if (mode === 'real') m.map = m.emissiveMap = R.paper;
+      else m.emissiveMap = null;
+    });
+    M.field.aoMap = mode === 'real' ? R.soil : null;
+    M.field.aoMapIntensity = 1.15;
     M.jaaliDepth.map = M.jaali.map; M.jaaliDepth.needsUpdate = true;
-    // In the realistic mode the distant towers are pale, see-through silhouettes: scene fog would paint them the horizon colour.
-    var hazy = mode === 'real';
-    M.far.fog = !hazy; M.far.transparent = hazy; M.far.depthWrite = !hazy; M.far.needsUpdate = true;
+    M.far.fog = mode !== 'real';
+    if (mode !== 'real') M.far.emissive.setHex(0);
     M.string.color.setHex(mode === 'clay' ? 0xb5b0a6 : 0x55504a);
     var col = new THREE.Color();
     inst.forEach(function (it) {
@@ -1422,8 +1618,8 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     return lo * 0.6;
   }
   function pre(c, out) { out.copy(c).convertSRGBToLinear(); return out.setRGB(acesInv(out.r), acesInv(out.g), acesInv(out.b)); }
-  var ZEN = [[-10, 0x1b2338], [-3, 0x4a5674], [6, 0x7f93ad], [18, 0x6f9bc8]];
-  var HOR = [[-10, 0x4b4a5e], [-3, 0xcf9f90], [6, 0xecc9a2], [18, 0xe2ddd3]];
+  var ZEN = [[-10, 0x263a64], [-3, 0x4a5674], [6, 0x7f93ad], [18, 0x3676a8]];
+  var HOR = [[-10, 0x505d77], [-3, 0xcf9f90], [6, 0xecc9a2], [18, 0xd6dce0]];
   var sunVec = new THREE.Vector3(), tmpC = new THREE.Color();
   function updateLight() {
     var rad = Math.PI / 180, lat = 23.8 * rad, dec = -20 * rad, H = (hour - 12) * 15 * rad;
@@ -1439,22 +1635,26 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     var k = Math.max(0.12, Math.min(1, Math.sin(alt) * 1.9));
     if (mode === 'real') {
       var day = sm(-1.5, 9, deg), night = 1 - sm(-7, 3, deg);
-      sun.intensity = 2.15 * day;
-      var dim = 0.06 + 0.52 * day; M.far.color.setRGB(dim, dim * 1.02, dim * 1.06);
+      sun.intensity = (1.32 + 0.46 * sm(5, 38, deg)) * day;
+      // Fade the distant facade into the sky before tone mapping. Keep depth
+      // writes so overlapping towers never darken one another at twilight.
+      M.far.color.setScalar(0.08 + 0.27 * day);
       sun.color.copy(key(deg, [[0, 0xff8a48], [6, 0xffb673], [16, 0xffe6c8], [30, 0xfff6ea]])).convertSRGBToLinear();
       var U = sky.material.uniforms;
       pre(key(deg, ZEN), U.zen.value);
       pre(key(deg, HOR), U.hor.value);
       U.sunDir.value.set(-Math.cos(alt) * Math.cos(az), Math.sin(alt), -Math.cos(alt) * Math.sin(az));
       U.sunCol.value.copy(sun.color).multiplyScalar(0.5 + 0.9 * sm(-8, 10, deg));
-      scene.fog.color.copy(U.hor.value);
+      scene.fog.color.copy(key(deg, HOR));
+      M.far.emissive.copy(U.hor.value).multiplyScalar(0.5);
+      M.far.emissiveIntensity = 0.9;
       hemi.color.copy(key(deg, ZEN)).lerp(tmpC.copy(key(deg, HOR)), 0.5).convertSRGBToLinear();
-      hemi.groundColor.copy(key(deg, [[-10, 0x2a2630], [6, 0x7d6c5a], [18, 0x85796a]])).convertSRGBToLinear();
-      hemi.intensity = 0.48 + 0.30 * sm(-8, 12, deg);
-      renderer.toneMappingExposure = 1.05 + 0.25 * night;
-      lamps.forEach(function (l) { l.intensity = 1.6 * night; l.visible = night > 0.02; });
-      M.glow.opacity = 0.18 + 0.82 * night;
-      [M.lanternA, M.lanternB, M.lanternC].forEach(function (m) { m.emissiveIntensity = 0.6 + 2.4 * night; });
+      hemi.groundColor.copy(key(deg, [[-10, 0x535c73], [6, 0x836a54], [18, 0x928575]])).convertSRGBToLinear();
+      hemi.intensity = 0.75 + 0.26 * sm(-8, 12, deg);
+      renderer.toneMappingExposure = 0.94 + 0.38 * night;
+      lamps.forEach(function (l) { l.intensity = 1.48 * night; l.visible = night > 0.02; });
+      M.glow.opacity = 0.012 + 0.51 * night;
+      [M.lanternA, M.lanternB, M.lanternC].forEach(function (m) { m.emissiveIntensity = 0.035 + 1.9 * night; });
     } else if (mode === 'clay') {
       sun.intensity = 0.26 + 0.32 * k; sun.color.setRGB(1, 1, 1);
       hemi.color.setRGB(1, 1, 1); hemi.groundColor.setHex(0xa39f96).convertSRGBToLinear(); hemi.intensity = 0.5;
@@ -1497,6 +1697,15 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       ssao.beautyRenderTarget.depthTexture.type = THREE.UnsignedIntType;
       ssao.kernelRadius = 1.1; ssao.minDistance = 0.00005; ssao.maxDistance = 0.0022;
       ssao.normalMaterial.clippingPlanes = [clip];
+      // The normal pass cannot use lighting. Avoid drawing all the leaves
+      // and masonry a second time into the directional shadow map.
+      var renderNormals = ssao.renderOverride;
+      ssao.renderOverride = function (r) {
+        var auto = r.shadowMap.autoUpdate;
+        r.shadowMap.autoUpdate = false;
+        try { return renderNormals.apply(this, arguments); }
+        finally { r.shadowMap.autoUpdate = auto; }
+      };
       var ov = ssao.overrideVisibility;
       ssao.overrideVisibility = function () { ov.call(this); noAO.forEach(function (o) { o.visible = false; }); };
       c.addPass(ssao);
@@ -1526,7 +1735,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     renderer.toneMappingExposure = 1;
     sky.visible = m === 'real'; M.glow.visible = m === 'real';
     if (m !== 'real') lamps.forEach(function (l) { l.visible = false; });
-    applyLooks(); applyTheme(); updateLight(); syncPeople(); syncVegetation();
+    syncScreens(); applyLooks(); applyTheme(); updateLight(); syncPeople(); syncVegetation();
     scene.traverse(function (o) { if (o.material) o.material.needsUpdate = true; });
     if (finalPass) finalPass.uniforms.vig.value = m === 'real' ? 0.10 : 0;
     Array.prototype.forEach.call(document.querySelectorAll('#modeSeg button'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false'); });
@@ -1553,7 +1762,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     { p: [27.9, 5.3, 2.0], g: 'upper', t: '互動展廊', d: '二樓南端由孔洞磚牆圍出的房間（Interactive Gallery）。依Ammodo的說明，上層這類有孔洞磚圍合的空間，可供女性主導的聚會等較私密的活動使用。' },
     { p: [20.4, 6.9, 1.1], g: 'ground', t: '樹與挑空', d: '一棵樹從地面穿過樓板的開口長到二樓，旁邊立著一道孔洞磚屏風。' },
     { p: [10.5, 0.5, 11.5], g: 'site', t: '開放舞台', d: '空地上的圓形舞台（Open Stage），與建築的階梯、平台相對。空地本身維持開放，建築只佔東側邊緣。' },
-    { p: [17, 8.1, 1.4], g: 'canopy', t: '彩色鋼構遮棚', d: '紫、桃紅、青綠三座遮棚架在磚牆頂端。每座遮棚有一端的邊梁在平面上是一大段弧線，高度也跟著起伏：青綠與桃紅遮棚往北端降低，紫色遮棚往南端降低。下方掛著燈籠。' },
+    { p: [17, 8.1, 1.4], g: 'canopy', t: '彩色鋼構遮棚', d: '紫、桃紅、青綠三座遮棚架在磚牆頂端。各座遮棚的邊梁在平面上呈內凹弧線。模型採水平遮棚，桃紅色遮棚低於兩側的紫色與青綠色遮棚。下方掛著燈籠。' },
     { p: [-1.0, 5.9, 2.3], g: 'deck', t: '兩端的鋼框', d: '軸測圖在這兩處標示「Future Expansion (if required)」，照片中是青綠色的鋼框。位置與大小為示意。' }
   ];
   var placesEl = document.getElementById('places'), detailEl = document.getElementById('detail');
@@ -1613,7 +1822,9 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   // ---------- camera presets ----------
   var views = {
     aerial: { p: [39, 21, 36], t: [15.5, 3, 5] },
-    field: { p: [36.5, 1.7, 27.4], t: [14.5, 4.0, 3.5] },
+    field: { p: [36.5, 1.7, 30], t: [17.3, 3.75, 3.4] },
+    threshold: { p: [13.04, 1.7, 5.42], t: [18.2, 1.5, 1.7] },
+    gallery: { p: [30, 5.94, 1.1], t: [25, 5.6, 3.9] },
     deck: { p: [13.4, 5.0, 4.3], t: [22, 4.6, 2.8] },
     alley: { p: [5, 17, -28], t: [15.5, 3.5, 2] },
     top: { p: [15.5, 78, 12.05], t: [15.5, 0, 12] }
@@ -1657,7 +1868,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   setMode(saved === 'clay' || saved === 'diagram' ? saved : 'real');
 
   var offsets = { ground: 0, site: 0, deck: 1, upper: 2, canopy: 3 };
-  window.MACHAN = { renderer: renderer, scene: scene, camera: camera, controls: controls, groups: G, mats: M, clip: clip, noAO: noAO, box: box, reg: reg, invalidate: invalidate, views: views, go: go, setMode: setMode, getMode: function () { return mode; }, getSSAO: function () { return ssao; }, boxLine: boxLine, boxFill: boxFill };
+  window.MACHAN = { renderer: renderer, scene: scene, camera: camera, controls: controls, groups: G, collectScreens: collectScreens, mats: M, clip: clip, noAO: noAO, box: box, reg: reg, invalidate: invalidate, views: views, go: go, setMode: setMode, getMode: function () { return mode; }, getSSAO: function () { return ssao; }, boxLine: boxLine, boxFill: boxFill };
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
@@ -2003,6 +2214,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     b.addEventListener('click', function () { paintOuter(); apply(false); });
   });
 
+  A.collectScreens();
   A.setMode(A.getMode());
   paintOuter();
   describe(0);
@@ -2127,6 +2339,8 @@ html[lang="en"] .row { grid-template-columns: 6.6em minmax(0, 1fr) 3.6em; }
     "Korail Community Platform，Paraa，達卡，2024年12月啟用。依圖面與照片推估的量體模型。": "Korail Community Platform by Paraa, Dhaka, opened December 2024. A massing model estimated from drawings and photographs.",
     "影像 ©2026 CNES / Airbus、Maxar Technologies，地圖資料 ©2026 Google": "Imagery ©2026 CNES / Airbus, Maxar Technologies; map data ©2026 Google",
     "從空地看": "From the field",
+    "廊下": "Under the deck",
+    "展廊": "Gallery",
     "站上平台": "On the deck",
     "巷道側": "Alley side",
     "Machan社區平台的3D模型，可拖曳旋轉": "3D model of the Machan community platform; drag to rotate",
@@ -2258,7 +2472,7 @@ html[lang="en"] .row { grid-template-columns: 6.6em minmax(0, 1fr) 3.6em; }
     "開放舞台": "Open stage",
     "空地上的圓形舞台（Open Stage），與建築的階梯、平台相對。空地本身維持開放，建築只佔東側邊緣。": "A circular stage on the field (Open Stage), facing the building's steps and decks. The field itself stays open; the building only takes its eastern edge.",
     "彩色鋼構遮棚": "Coloured steel canopies",
-    "紫、桃紅、青綠三座遮棚架在磚牆頂端。每座遮棚有一端的邊梁在平面上是一大段弧線，高度也跟著起伏：青綠與桃紅遮棚往北端降低，紫色遮棚往南端降低。下方掛著燈籠。": "Three canopies in purple, magenta and teal sit on top of the brick walls. At one end of each, the edge beam sweeps in a wide arc in plan and its height changes too: the teal and magenta canopies dip towards the north, the purple one towards the south. Lanterns hang beneath them.",
+    "紫、桃紅、青綠三座遮棚架在磚牆頂端。各座遮棚的邊梁在平面上呈內凹弧線。模型採水平遮棚，桃紅色遮棚低於兩側的紫色與青綠色遮棚。下方掛著燈籠。": "Three canopies in purple, magenta and teal sit on top of the brick walls. The edge beams curve inward in plan. Each canopy is level in the model, with the magenta canopy lower than the purple and teal ones. Lanterns hang beneath them.",
     "兩端的鋼框": "Steel frames at both ends",
     "軸測圖在這兩處標示「Future Expansion (if required)」，照片中是青綠色的鋼框。位置與大小為示意。": "The axonometric drawing labels these two spots \"Future Expansion (if required)\"; in photographs they are teal steel frames. Position and size are indicative.",
     "達卡樹種參考": "Dhaka tree references",
@@ -2269,7 +2483,7 @@ html[lang="en"] .row { grid-template-columns: 6.6em minmax(0, 1fr) 3.6em; }
     "芒果形態": "Mango morphology",
     "Neem 形態": "Neem morphology",
     "模型的限制": "Limits of the model",
-    "量體依ArchDaily刊載的平面、剖面、立面、軸測圖與City Syntax的照片推估。擬真模式是瀏覽器即時算圖，磚、混凝土、泥土地和鐵皮屋頂的材質都是程式生成的示意，不是照片。孔洞磚牆以貼圖示意，樓梯與內部隔間都簡化過；遮棚的弧線與高低起伏、平台邊緣的折線是依照片估的；周邊房屋與背景高樓只是示意，不代表實際位置。模型提案中的孔洞磚砌法、外圈聚落與天際線背板，同樣是推估與示意。空地的輪廓與指北針依Google Maps衛星影像量測，南北約50m、東西約28m。衛星影像底圖以圖上的20m比例尺對位，與模型之間可能有數公尺的偏差，拍攝日期不明。": "The massing is estimated from the plans, sections, elevations and axonometric drawings published on ArchDaily and from photographs by City Syntax. Realistic mode is rendered live in the browser; the brick, concrete, earth and tin-roof materials are generated by code as an indication, not photographs. The perforated brick walls are shown with a texture, and the stairs and interior partitions are simplified; the canopy arcs, their rise and fall, and the folded edge of the deck are estimated from photographs. The surrounding houses and background towers are schematic and do not show real positions. The brick bond, outer settlement and skyline backdrop in the model proposals are likewise estimates. The outline of the field and the north arrow were measured from Google Maps satellite imagery: about 50 m north to south and 28 m east to west. The satellite image is aligned using its 20 m scale bar and may be off by a few metres from the model; its capture date is unknown."
+    "量體依ArchDaily刊載的平面、剖面、立面、軸測圖與City Syntax的照片推估。擬真模式是瀏覽器即時算圖，磚、混凝土、泥土地和鐵皮屋頂的材質都是程式生成的示意，不是照片。擬真模式依樣牆推估砌法，逐塊建立孔洞磚牆。圖解與素模主要使用貼圖。樓梯與內部隔間經過簡化。遮棚平面與平台折線依圖面和照片推估。周邊房屋與背景高樓只是示意，不代表實際位置。模型提案中的孔洞磚砌法、外圈聚落與天際線背板，同樣是推估與示意。空地的輪廓與指北針依Google Maps衛星影像量測，南北約50m、東西約28m。衛星影像底圖以圖上的20m比例尺對位，與模型之間可能有數公尺的偏差，拍攝日期不明。": "The massing is estimated from the plans, sections, elevations and axonometric drawings published on ArchDaily and from photographs by City Syntax. Realistic mode is rendered live in the browser; the brick, concrete, earth and tin-roof materials are generated by code as an indication, not photographs. Realistic mode models individual bricks using the estimated bond of the wall sample. Diagram and clay modes mainly use textures. Stairs and partitions are simplified. Canopy outlines and deck folds are estimated from plans and photographs. The surrounding houses and background towers are schematic and do not show real positions. The brick bond, outer settlement and skyline backdrop in the model proposals are likewise estimates. The outline of the field and the north arrow were measured from Google Maps satellite imagery: about 50 m north to south and 28 m east to west. The satellite image is aligned using its 20 m scale bar and may be off by a few metres from the model; its capture date is unknown."
   };
   var RULES = [
     [/^約([\d.]+)m$/, '~$1 m'],
