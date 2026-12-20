@@ -178,6 +178,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
         <dt>獎項</dt><dd>Ammodo Architecture Award 2025，社會參與類</dd>
       </dl>
       <p class="links">資料來源：<a href="https://www.archdaily.com/1182488/machan-korail-community-platform-paraa" target="_blank" rel="noopener">ArchDaily</a><a href="https://www.ammodo-architecture.org/projects/machankorail-community-platform" target="_blank" rel="noopener">Ammodo Architecture</a><a href="https://www.paraa.org/projects/machan" target="_blank" rel="noopener">Paraa</a></p>
+      <p class="links"><a href="model-1-50.html">開啟1:50模型頁</a></p>
     </section>
 
     <section class="card" id="pm">
@@ -200,7 +201,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       <h2>推估尺寸</h2>
       <dl class="dims">
         <div><dt>長</dt><dd>約31m</dd></div>
-        <div><dt>寬</dt><dd>約5m</dd></div>
+        <div><dt>寬</dt><dd>約5m，最寬約6.3m</dd></div>
         <div><dt>最高</dt><dd>約9m</dd></div>
       </dl>
       <p class="note">這不是測繪。圖面的比例尺互相矛盾（換算長度25至31m），這裡採用與官方面積332㎡最吻合的31m，高度再用照片中的人物比例校正。</p>
@@ -649,170 +650,243 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
       Math.floor((x + 90) * 337 + z * 53), true);
   }
 
+  // ---------- plan-true geometry helpers ----------
+  // Walls, columns, openings and floor outlines below follow the architect's ground and first floor plans
+  // (Paraa, via ArchDaily), traced at 61.7 px = 1 m with x = 0 at the north end of the ground-floor walls.
+  // Heights come from the section, elevation and photographs, which are not to scale.
+  function tag(m, kind) { if (m) m.userData.kind = kind; return m; }
+  // wall from (xa, za) to (xb, zb) in plan, thickness t centred on that line
+  function obox(xa, za, xb, zb, t, y0, y1, mat, parent, noShadow) {
+    var len = Math.hypot(xb - xa, zb - za), ang = Math.atan2(zb - za, xb - xa);
+    var geo = new THREE.BoxGeometry(len, y1 - y0, t);
+    var pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+    for (var i = 0; i < pos.count; i++) {
+      var u = pos.getX(i) + len / 2, y = pos.getY(i) + (y0 + y1) / 2, w = pos.getZ(i);
+      if (Math.abs(nor.getX(i)) > 0.5) uv.setXY(i, w / T, y / T);
+      else if (Math.abs(nor.getY(i)) > 0.5) uv.setXY(i, u / T, w / T);
+      else uv.setXY(i, u / T, y / T);
+    }
+    var m = new THREE.Mesh(geo, mat);
+    m.position.set((xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2);
+    m.rotation.y = -ang;
+    if (!noShadow) { m.castShadow = true; m.receiveShadow = true; }
+    if (mat === M.jaali) m.customDepthMaterial = M.jaaliDepth;
+    if (mat === M.mesh) noAO.push(m);
+    parent.add(m);
+    return m;
+  }
+  // polyline wall (list of [x, z])
+  function owall(pts, t, y0, y1, mat, parent) {
+    for (var i = 0; i < pts.length - 1; i++) obox(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], t, y0, y1, mat, parent);
+  }
+  // horizontal slab from a plan polygon [[x, z], ...] with optional holes
+  function slabPoly(pts, y0, y1, mat, parent, holes) {
+    var sh = new THREE.Shape();
+    pts.forEach(function (q, k) { if (k) sh.lineTo(q[0], q[1]); else sh.moveTo(q[0], q[1]); });
+    (holes || []).forEach(function (h) {
+      var p = new THREE.Path(); h.forEach(function (q, k) { if (k) p.lineTo(q[0], q[1]); else p.moveTo(q[0], q[1]); }); sh.holes.push(p);
+    });
+    var geo = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false });
+    geo.rotateX(Math.PI / 2);
+    var m = new THREE.Mesh(geo, mat); m.position.y = y1;
+    worldUV(geo, m.position); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+  }
+  // a wall with rectangular openings along x (alley walls): ops = [[xa, xb, yBottom, yTop], ...]
+  function wallX(x0, x1, z0, z1, y0, y1, mat, parent, ops, fill) {
+    var cuts = [x0];
+    (ops || []).forEach(function (o) { cuts.push(o[0], o[1]); });
+    cuts.push(x1);
+    for (var i = 0; i < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > 0.01) box(cuts[i], cuts[i + 1], y0, y1, z0, z1, mat, parent);
+    (ops || []).forEach(function (o) {
+      if (o[2] > y0 + 0.01) box(o[0], o[1], y0, o[2], z0, z1, mat, parent);
+      if (o[3] < y1 - 0.01) box(o[0], o[1], o[3], y1, z0, z1, mat, parent);
+      if (fill) box(o[0], o[1], o[2], o[3], (z0 + z1) / 2 - 0.02, (z0 + z1) / 2 + 0.02, fill, parent, true);
+    });
+  }
+  // straight flight of steps along x; each step a solid block from base up to its tread
+  function flight(xStart, xEnd, n, yBase, yTop, z0, z1, mat, parent, zMaxAt) {
+    var run = (xEnd - xStart) / n, rise = (yTop - yBase) / n;
+    for (var i = 0; i < n; i++) {
+      var xa = xStart + i * run, xb = xa + run, zz1 = zMaxAt ? Math.min(z1, zMaxAt(Math.max(xa, xb))) : z1;
+      if (zz1 - z0 < 0.05) continue;
+      tag(box(Math.min(xa, xb), Math.max(xa, xb), yBase, yBase + (i + 1) * rise, z0, zz1, mat, parent), 'stair');
+    }
+  }
+  // ramp along x as one sloped slab (top surface from (xLow, yLow) to (xHigh, yHigh))
+  function rampX(xLow, xHigh, yLow, yHigh, z0, z1, mat, parent) {
+    var len = Math.abs(xHigh - xLow), dy = yHigh - yLow, L = Math.hypot(len, dy), th = 0.25;
+    var geo = new THREE.BoxGeometry(L, th, z1 - z0);
+    var m = new THREE.Mesh(geo, mat);
+    var dir = xHigh > xLow ? 1 : -1;
+    m.position.set((xLow + xHigh) / 2, (yLow + yHigh) / 2 - th / 2, (z0 + z1) / 2);
+    m.rotation.z = dir * Math.atan2(dy, len);
+    worldUV(geo, m.position); m.castShadow = true; m.receiveShadow = true; parent.add(m);
+    // solid fill under the ramp down to the deck so it reads as a built-up floor
+    var sh = new THREE.Shape(); sh.moveTo(xLow, yLow - th); sh.lineTo(xHigh, yHigh - th); sh.lineTo(xHigh, yLow - th); sh.lineTo(xLow, yLow - th);
+    var g2 = new THREE.ExtrudeGeometry(sh, { depth: z1 - z0, bevelEnabled: false });
+    var m2 = new THREE.Mesh(g2, mat); m2.position.z = z0; worldUV(g2, m2.position); m2.castShadow = true; m2.receiveShadow = true; parent.add(m2);
+    return m;
+  }
+  // planters: a low jaali rim along a polyline and pots at the architect's pot positions
+  function pot(x, y, z, parent) {
+    var p = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.5, 16), M.conc);
+    p.position.set(x, y + 0.25, z); p.castShadow = true; p.receiveShadow = true; parent.add(p);
+    shrub(x, y + 0.75, z, 0.32, parent);
+  }
+
   // ---------- ground floor ----------
   (function () {
-    var g = G.ground;
-    box(-0.2, L + 0.2, 0, 0.15, -0.2, 3.95, M.pave, g);
-    [0.2, 7.15, 12.8, 17.8, 23.6, 30.8].forEach(function (x) {
-      box(x - 0.15, x + 0.15, 0.15, 3.0, 0.02, 0.32, M.conc, g);
-      box(x - 0.15, x + 0.15, 0.15, 3.0, 3.45, 3.75, M.conc, g);
+    var g = G.ground, top = 3.0;
+    // paving: the ground-floor outline traced from the plan (rooms, planters, stair tower)
+    slabPoly([[0, -0.13], [0, 4.73], [4.28, 4.73], [6.9, 4.31], [7.3, 4.31], [7.3, 3.89], [8.41, 3.89], [8.41, 1.69], [8.8, 1.69], [8.8, 6.13],
+              [11.76, 6.13], [11.81, 5.49], [12.2, 5.49], [13.32, 5.15], [13.37, 3.89], [22.8, 3.89], [22.85, 4.31], [24.36, 4.33], [26.74, 4.73],
+              [31.0, 4.73], [31.0, -0.13]], 0, 0.15, M.pave, g);
+    // alley wall: solid brick at the two rooms (two window openings each, screened), jaali between, open at the stair entrance and the tree
+    var Z0 = -0.13, Z1 = 0.24;
+    wallX(0.5, 7.37, Z0, Z1, 0.15, top, M.brick, g, [[2.17, 3.18, 0.9, 2.4], [4.93, 6.21, 0.9, 2.4]], M.mesh);
+    wallX(23.4, 30.5, Z0, Z1, 0.15, top, M.brick, g, [[24.79, 26.07, 0.9, 2.4], [27.82, 28.83, 0.9, 2.4]], M.mesh);
+    [[7.5, 8.54], [11.72, 12.77], [13.5, 17.31], [18.17, 19.2], [21.83, 23.25]].forEach(function (r) { box(r[0], r[1], 0.15, top, -0.02, Z1, M.jaali, g); });
+    [[12.9, 13.37], [17.45, 18.04]].forEach(function (r) { tag(box(r[0], r[1], 0.15, top, Z0, Z1, M.conc, g), 'column'); });
+    // columns on the field side of the rooms and the play space
+    [1.15, 4.03, 7.15, 13.14, 17.89, 23.88, 26.99, 29.88].forEach(function (x) { tag(box(x - 0.16, x + 0.16, 0.15, top, 3.48, 3.87, M.conc, g), 'column'); });
+    // room enclosures: low jaali with steel mesh above, on the field side and at the inner ends of both rooms
+    [[1.0, 7.0], [23.95, 30.0]].forEach(function (r) {
+      box(r[0], r[1], 0.15, 1.75, 3.58, 3.76, M.jaali, g);
+      box(r[0], r[1], 1.75, top, 3.65, 3.69, M.mesh, g, true);
     });
-    // alley-side wall
-    box(0.35, 7.0, 0.15, 3.0, 0.05, 0.25, M.jaali, g);
-    box(7.3, 12.65, 0.15, 3.0, 0.05, 0.25, M.brick, g);
-    box(12.95, 23.45, 0.15, 3.0, 0.05, 0.25, M.jaali, g);
-    box(23.75, 30.65, 0.15, 3.0, 0.05, 0.25, M.jaali, g);
-    // north room: jaali base, mesh window above, end wall, folding doors
-    box(0.35, 7.0, 0.15, 1.75, 3.5, 3.7, M.jaali, g);
-    box(0.35, 7.0, 1.75, 3.0, 3.58, 3.62, M.mesh, g, true);
-    box(0.02, 0.24, 0.15, 3.0, 0.3, 3.5, M.jaali, g);
-    box(7.08, 7.2, 0.15, 2.9, 0.35, 1.25, M.wood, g);
-    box(7.08, 7.2, 0.15, 2.9, 2.55, 3.45, M.wood, g);
-    // south room
-    box(23.75, 30.65, 0.15, 1.75, 3.5, 3.7, M.jaali, g);
-    box(23.75, 30.65, 1.75, 3.0, 3.58, 3.62, M.mesh, g, true);
-    box(30.76, 30.98, 0.15, 3.0, 0.3, 3.5, M.jaali, g);
-    box(23.54, 23.66, 0.15, 2.9, 0.35, 1.25, M.wood, g);
-    box(23.54, 23.66, 0.15, 2.9, 2.55, 3.45, M.wood, g);
-    // wide stair that doubles as seating: rises southward from x=8.5 to the deck at x=12.7
-    var n = 14, rise = 3.15 / n, run = 4.2 / n;
-    for (var i = 0; i < n; i++) {
-      box(8.5 + i * run, 8.5 + (i + 1) * run, 0.15, 0.15 + (i + 1) * rise, 0.4, 3.3, M.conc, g);
-    }
-    // stair tower projecting toward the field
-    box(8.4, 11.2, 0, 4.6, 5.78, 6.0, M.jaali, g);
-    box(8.4, 8.62, 0, 4.6, 3.75, 5.78, M.jaali, g);
-    box(10.98, 11.2, 0, 4.6, 3.75, 5.78, M.brick, g);
-    box(8.4, 8.62, 3.0, 4.6, 3.5, 3.75, M.brick, g);
-    box(8.62, 10.98, 3.0, 3.3, 3.75, 5.78, M.deck, g);
-    // arch bay beside the tower
-    var s = new THREE.Shape();
-    s.moveTo(11.2, 0); s.lineTo(12.8, 0); s.lineTo(12.8, 4.3); s.lineTo(11.2, 4.3); s.lineTo(11.2, 0);
-    var a = new THREE.Path();
-    a.moveTo(11.55, 0); a.lineTo(11.55, 1.5); a.absarc(12.0, 1.5, 0.45, Math.PI, 0, true); a.lineTo(12.45, 0); a.lineTo(11.55, 0);
-    s.holes.push(a);
-    var ag = new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: false, curveSegments: 14 });
-    var am = new THREE.Mesh(ag, M.brick);
-    am.position.z = 5.0;
-    worldUV(ag, am.position);
-    am.castShadow = true; am.receiveShadow = true;
-    g.add(am);
-    box(11.6, 12.4, 2.5, 3.2, 5.24, 5.27, M.sign, g, true);
-    // tree growing through the void
-    cyl(20.4, 0.15, 5.4, 1.1, 0.09, M.trunk, g);
-    // cyl() has no return; keep its newly appended mesh for diagram/clay only.
+    box(0.98, 1.1, 0.15, top, Z1, 3.48, M.mesh, g, true);
+    box(29.95, 30.07, 0.15, top, Z1, 3.48, M.mesh, g, true);
+    // folding doors between the rooms and the shaded play space
+    box(7.08, 7.2, 0.15, 2.9, 0.35, 1.25, M.wood, g); box(7.08, 7.2, 0.15, 2.9, 2.55, 3.45, M.wood, g);
+    box(23.62, 23.74, 0.15, 2.9, 0.35, 1.25, M.wood, g); box(23.62, 23.74, 0.15, 2.9, 2.55, 3.45, M.wood, g);
+    // planters wrapping the rooms: low jaali rims along the traced outline, pots at the drawn positions
+    owall([[0.57, Z1], [0.57, 1.05], [0.08, 2.3], [0.08, 4.66], [3.74, 4.66], [6.54, 4.25], [7.29, 4.24]], 0.12, 0.15, 1.05, M.jaali, g);
+    owall([[23.21, 4.24], [24.24, 4.24], [27.03, 4.62], [30.95, 4.66], [30.95, 2.3], [30.45, 1.05], [30.45, Z1]], 0.12, 0.15, 1.05, M.jaali, g);
+    tag(box(0.0, 0.2, 0.15, 1.05, 4.38, 4.74, M.conc, g), 'column'); tag(box(30.78, 31.0, 0.15, 1.05, 4.38, 4.74, M.conc, g), 'column');
+    [[0.82, 1.43], [0.67, 2.03], [0.74, 3.27], [0.6, 4.11], [2.38, 4.03], [3.22, 4.28], [3.94, 4.29], [5.55, 4.06],
+     [25.0, 4.1], [27.13, 4.29], [27.85, 4.28], [28.69, 4.03], [30.47, 4.1], [30.33, 3.27], [30.4, 2.03], [30.2, 1.45]].forEach(function (p) { pot(p[0], 0.15, p[1], g); });
+    // stair tower: a jaali screen facing the field (its sides are open in plan)
+    box(8.73, 11.46, 0, 4.4, 5.87, 6.13, M.jaali, g);
+    // inner wall on the alley side of the stair, with a door
+    box(10.14, 11.72, 0.15, top, 1.67, 1.88, M.brick, g);
+    box(11.72, 12.72, 2.2, top, 1.67, 1.88, M.brick, g);
+    box(12.72, 12.98, 0.15, top, 1.67, 1.88, M.brick, g);
+    // diagonal brick wall beside the stair, with the arched doorway at its south end (dashed in plan)
+    (function () {
+      var xa = 10.1, za = 4.0, xb = 13.0, zb = 5.17, len = Math.hypot(xb - xa, zb - za), ang = Math.atan2(zb - za, xb - xa);
+      var o0 = Math.hypot(11.85 - xa, 4.74 - za), o1 = o0 + 0.88, r = 0.44, spring = 1.45;
+      var s = new THREE.Shape(); s.moveTo(0, 0.15); s.lineTo(len, 0.15); s.lineTo(len, top); s.lineTo(0, top); s.lineTo(0, 0.15);
+      var a = new THREE.Path(); a.moveTo(o0, 0.15); a.lineTo(o0, spring); a.absarc((o0 + o1) / 2, spring, r, Math.PI, 0, true); a.lineTo(o1, 0.15); a.lineTo(o0, 0.15);
+      s.holes.push(a);
+      var geo = new THREE.ExtrudeGeometry(s, { depth: 0.23, bevelEnabled: false, curveSegments: 14 });
+      geo.translate(0, 0, -0.115);
+      var uv = geo.attributes.uv, pos = geo.attributes.position;
+      for (var i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / T, pos.getY(i) / T);
+      var m = new THREE.Mesh(geo, M.brick); m.position.set(xa, 0, za); m.rotation.y = -ang;
+      m.castShadow = true; m.receiveShadow = true; g.add(m);
+    })();
+    box(9.5, 10.3, 2.5, 3.2, 6.14, 6.17, M.sign, g, true);
+    // main stair: rises south from the ground (x = 9.35) to the deck (x = 13.0) between the inner wall and the diagonal wall
+    flight(9.35, 13.0, 15, 0.15, 3.3, 1.88, 5.85, M.conc, g, function (x) { return x < 10.1 ? 3.95 : 4.0 + (x - 10.1) * 0.403 - 0.12; });
+    // tree in its planting bed, under the void in the deck
+    box(17.95, 21.85, 0.15, 0.45, 0.25, 0.37, M.conc, g); box(17.95, 21.85, 0.15, 0.45, 1.73, 1.85, M.conc, g);
+    box(17.95, 18.07, 0.15, 0.45, 0.37, 1.73, M.conc, g); box(21.73, 21.85, 0.15, 0.45, 0.37, 1.73, M.conc, g);
+    box(18.07, 21.73, 0.15, 0.4, 0.37, 1.73, M.earth, g, true);
+    cyl(20.55, 0.15, 5.4, 1.25, 0.09, M.trunk, g);
     schematicTrees.push(g.children[g.children.length - 1]);
-    regionalTree(20.4, 0.15, 1.1, 6.2, 1.15, 'neem', g, 2041);
-    var ring = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.45, 20), M.conc);
-    ring.position.set(20.4, 0.37, 1.1); ring.castShadow = true; ring.receiveShadow = true; g.add(ring);
-    shrub(20.4, 6.2, 1.1, 1.25, g); shrub(21.0, 5.6, 1.5, 0.9, g); shrub(19.8, 5.7, 0.8, 0.95, g);
+    regionalTree(20.55, 0.15, 1.25, 6.2, 1.15, 'neem', g, 2041);
+    shrub(20.55, 6.2, 1.25, 1.25, g); shrub(21.15, 5.6, 1.6, 0.9, g); shrub(19.95, 5.7, 0.95, 0.95, g);
   })();
 
-  // ---------- first-floor deck ----------
+  // The first floor plan, traced in the same frame as the ground floor, sits 0.28 m toward the field
+  // (its alley wall, stair tower face and gallery columns are all offset by that amount), so its geometry is shifted back.
+  var Z1F = 0.28;
+  // ---------- first floor ----------
   (function () {
-    var g = G.deck;
-    function slab(x0, x1, y0, y1, z0, z1) {
-      return box(Math.max(x0, -0.39), Math.min(x1, L + 0.39), y0, y1, Math.max(z0, -0.19), Math.min(z1, 4.99), M.deck, g);
+    var g = G.deck, D = 3.3, H = 4.3;
+    // deck outline traced from the first floor plan (field edge folds between the planters); openings for the stair and the tree
+    var OUT = [[-1.04, 0.15], [-1.04, 6.11], [1.05, 6.11], [4.16, 5.51], [6.89, 6.0], [8.49, 6.0], [8.54, 6.4], [11.6, 6.4], [11.7, 5.15],
+               [12.77, 5.48], [17.92, 5.48], [23.42, 6.0], [23.95, 6.0], [26.67, 5.51], [29.59, 6.0], [30.08, 6.0], [31.78, 5.57], [32.17, 5.61], [32.17, 0.15]];
+    var STAIR = [[9.35, 2.16], [13.0, 2.16], [13.0, 5.33], [10.1, 4.16], [9.35, 4.16]];
+    var VOID = [[17.95, 0.53], [21.8, 0.53], [21.8, 2.33], [17.95, 2.33]];
+    slabPoly(OUT, 3.0, D, M.deck, g, [STAIR, VOID]);
+    // edge parapet (seat height, below the plan's cut) with planting beds at the folds
+    function edgeWall(pts, y1) { owall(pts, 0.18, D - 0.3, y1, M.brick, g); }
+    edgeWall([[-1.04, 6.02], [1.05, 6.02], [4.16, 5.42], [6.89, 5.91], [8.49, 5.91]], 4.1);
+    edgeWall([[11.7, 5.15], [12.77, 5.39], [17.92, 5.39], [23.42, 5.91], [23.95, 5.91], [26.67, 5.42], [29.59, 5.91], [30.08, 5.91], [31.78, 5.48], [32.08, 5.52], [32.08, 0.15]], 4.1);
+    owall([[-0.95, 6.11], [-0.95, 0.15]], 0.18, D - 0.3, 4.1, M.brick, g);
+    function prail(pts, yt, posts) {
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 1.3));
+        for (var j = (i || posts === false) ? 1 : 0; j <= n; j++) cyl(a[0] + (b[0] - a[0]) * j / n, yt, yt + 0.42, a[1] + (b[1] - a[1]) * j / n, 0.035, M.purple, g);
+        obox(a[0], a[1], b[0], b[1], 0.07, yt + 0.38, yt + 0.45, M.purple, g);
+      }
     }
-    // slab with openings for the stair and the tree
-    slab(-0.4, 8.4, 3.0, 3.3, -0.2, 4.75);
-    slab(8.4, 12.4, 3.0, 3.3, -0.2, 0.4);
-    slab(8.4, 12.4, 3.0, 3.3, 3.3, 3.75);
-    slab(11.2, 12.8, 3.0, 3.3, 3.75, 5.0);
-    slab(12.4, 17.7, 3.0, 3.3, -0.2, 4.75);
-    slab(17.7, 21.4, 3.0, 3.3, 2.0, 4.75);
-    slab(17.7, 21.4, 3.0, 3.3, -0.2, 0.12);
-    slab(21.4, L + 0.4, 3.0, 3.3, -0.2, 4.75);
-    // raised terraces at both ends, reached by wide steps
-    slab(-0.4, 5.6, 3.3, 4.3, -0.2, 4.75);
-    slab(21.3, L + 0.4, 3.3, 4.3, -0.2, 4.75);
-    // the field-side edge is a folded line, as the aerial photographs show (bends and offsets estimated)
-    var EDGE = [[-0.4, 4.88], [8.4, 5.12], [11.2, 5.0], [12.8, 5.0], [17.2, 5.42], [21.3, 4.86], [25.6, 5.38], [L + 0.4, 4.96]];
-    function edgeZ(x) {
-      for (var k = 0; k < EDGE.length - 1; k++) { var a = EDGE[k], b = EDGE[k + 1]; if (x <= b[0]) return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); }
-      return EDGE[EDGE.length - 1][1];
-    }
-    function edgePts(xa, xb) {
-      var q = [[xa, edgeZ(xa)]];
-      EDGE.forEach(function (e) { if (e[0] > xa + 1e-6 && e[0] < xb - 1e-6) q.push(e); });
-      q.push([xb, edgeZ(xb)]); return q;
-    }
-    function prism(pts, y0, y1, mat) {
-      var sh = new THREE.Shape();
-      pts.forEach(function (q, k) { if (k) sh.lineTo(q[0], q[1]); else sh.moveTo(q[0], q[1]); });
-      var geo = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false });
-      geo.rotateX(Math.PI / 2);
-      var m = new THREE.Mesh(geo, mat); m.position.y = y1;
-      worldUV(geo, m.position); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
-    }
-    function edgeStrip(xa, xb, y0, y1) { prism([[xa, 4.75]].concat(edgePts(xa, xb), [[xb, 4.75]]), y0, y1, M.deck); }
-    function edgeBand(xa, xb, y0, y1, z0, z1, mat) {
-      var q = edgePts(xa, xb);
-      for (var k = 0; k < q.length - 1; k++) prism([[q[k][0], q[k][1] + z0], [q[k + 1][0], q[k + 1][1] + z0], [q[k + 1][0], q[k + 1][1] + z1], [q[k][0], q[k][1] + z1]], y0, y1, mat);
-    }
-    edgeStrip(-0.4, 5.6, 3.0, 4.3);
-    edgeStrip(5.6, 8.4, 3.0, 3.3);
-    edgeStrip(12.8, 21.3, 3.0, 3.3);
-    edgeStrip(21.3, L + 0.4, 3.0, 4.3);
-    for (var i = 0; i < 4; i++) {
-      slab(5.6 + i * 0.7, 6.3 + i * 0.7, 3.3, 4.3 - i * 0.25, 0.25, 4.75);
-      slab(20.4 - i * 0.9, 21.3 - i * 0.9, 3.3, 4.3 - i * 0.25, 2.2, 4.75);
-    }
-    // parapets: tall band on the north wing, seat-height wall with a purple rail in the middle
-    edgeBand(-0.4, 8.4, 3.0, 5.3, -0.25, 0, M.brick);
-    box(-0.4, -0.16, 3.0, 5.3, -0.2, 4.75, M.brick, g);
-    box(-0.16, 3.4, 3.0, 5.3, -0.2, 0.04, M.brick, g);
-    edgeBand(12.8, 21.3, 3.0, 3.85, -0.25, 0, M.brick);
-    edgeBand(21.3, L + 0.4, 3.0, 5.1, -0.25, 0, M.brick);
-    box(L + 0.16, L + 0.4, 3.0, 5.1, -0.2, 4.75, M.brick, g);
-    box(21.3, 25.4, 3.0, 5.1, -0.2, 0.04, M.brick, g);
-    box(8.4, 12.9, 3.0, 4.4, -0.2, 0.04, M.brick, g);
-    box(15.9, 17.0, 3.0, 4.2, -0.2, 0.04, M.brick, g);
-    box(19.0, 21.3, 3.0, 4.4, -0.2, 0.04, M.brick, g);
-    for (var x = 13.0; x <= 21.2; x += 1.64) cyl(x, 3.3, 4.3, edgeZ(x) + 0.12, 0.04, M.purple, g);
-    edgeBand(12.9, 21.3, 4.26, 4.34, 0.08, 0.16, M.purple);
-    // planting along the parapets
-    [0.6, 2.2, 3.9, 6.9, 22.6, 24.3, 26.4, 28.6, 30.4].forEach(function (x, k) {
-      shrub(x, 4.65, 4.35, 0.42 + (k % 3) * 0.06, g);
+    prail([[12.77, 5.39], [17.92, 5.39]], 4.1);
+    prail([[-1.04, 6.02], [1.05, 6.02], [4.16, 5.42], [6.89, 5.91], [8.49, 5.91]], 4.1);
+    [[[4.19, 5.37], [6.83, 5.11], [8.37, 5.6], [6.43, 5.82]], [[13.97, 4.9], [18.02, 4.71], [19.2, 5.35], [13.0, 5.42]],
+     [[22.05, 5.71], [23.43, 5.18], [25.46, 5.58], [23.75, 5.99]], [[26.83, 5.34], [30.07, 5.18], [30.88, 5.63], [29.99, 5.99]]].forEach(function (p) {
+      owall(p.concat([p[0]]), 0.1, D, D + 0.45, M.conc, g);
+      slabPoly(p, D, D + 0.4, M.earth, g);
     });
-    // steel portal frames at both ends (drawn as "future expansion" on the axonometric)
-    [[-1.5, -0.4], [L + 0.4, L + 1.5]].forEach(function (r) {
-      var xa = r[0], xb = r[1], zc0 = 1.0, zc1 = 3.6;
-      [[xa < 0 ? xa : xb - 0.1, zc0], [xa < 0 ? xa : xb - 0.1, zc1 - 0.1]].forEach(function (p) {
-        box(p[0], p[0] + 0.1, 3.0, 5.6, p[1], p[1] + 0.1, M.teal, g);
-      });
-      var xe = xa < 0 ? xa : xb - 0.1;
-      box(xe, xe + 0.1, 5.5, 5.6, zc0, zc1, M.teal, g);
-      box(xa, xb, 3.0, 3.1, zc0, zc0 + 0.1, M.teal, g);
-      box(xa, xb, 3.0, 3.1, zc1 - 0.1, zc1, M.teal, g);
-      box(xa, xb, 5.5, 5.6, zc0, zc0 + 0.1, M.teal, g);
-      box(xa, xb, 5.5, 5.6, zc1 - 0.1, zc1, M.teal, g);
+    [[6.94, 5.55], [15.5, 5.19], [16.91, 4.98], [23.74, 5.55], [29.31, 5.54], [29.87, 5.55]].forEach(function (p) { pot(p[0], D + 0.4, p[1], g); });
+    // north: a raised terrace (space 1) reached by a sloped seating ramp; along the alley a raised walk inside the tower
+    slabPoly([[-1.04, 0.15], [3.7, 0.15], [3.7, 4.2], [-1.04, 4.2]], D, H, M.deck, g);
+    slabPoly([[3.7, 0.15], [9.3, 0.15], [9.3, 1.75], [3.7, 1.75]], D, H, M.deck, g);
+    rampX(7.0, 3.7, D, H, 1.75, 4.2, M.deck, g);
+    // field-side wall of the terrace and ramp (photo p11: it steps down with the ramp and carries the purple pipe rail)
+    box(1.0, 3.7, D, 5.05, 4.2, 4.4, M.brick, g);
+    for (var k = 0; k < 6; k++) { var xa = 3.7 + k * 0.55, yt = 5.05 - (k + 0.5) * (1.0 / 6); box(xa, xa + 0.55, D, yt, 4.2, 4.4, M.brick, g); prail([[xa, 4.3], [xa + 0.55, 4.3]], yt, k === 0); }
+    prail([[1.0, 4.3], [3.7, 4.3]], 5.05, true);
+    owall([[-0.85, 0.53], [-0.42, 0.53], [-0.15, 3.25], [-0.98, 3.85], [-0.85, 0.53]], 0.1, H, H + 0.45, M.conc, g);
+    slabPoly([[-0.85, 0.53], [-0.42, 0.53], [-0.15, 3.25], [-0.98, 3.85]], H, H + 0.4, M.earth, g);
+    [[-0.72, 1.23], [-0.61, 2.32], [-0.46, 2.86]].forEach(function (p) { pot(p[0], H + 0.4, p[1], g); });
+    // stair core: flight along the alley from the deck up to the raised walk, and the jaali screen between the flights
+    flight(13.0, 9.3, 7, D, H, 0.52, 1.75, M.conc, g);
+    box(9.2, 13.0, D, 4.6, 1.81, 2.06, M.jaali, g);
+    // south: a gentle ramp (upper seating), big steps, then the raised floor of the interactive gallery
+    rampX(18.0, 21.8, D, 3.7, 2.45, 5.5, M.deck, g);
+    slabPoly([[21.8, 4.2], [32.17, 4.2], [32.17, 5.6], [21.8, 5.6]], D, 3.7, M.deck, g);
+    slabPoly([[21.8, 0.15], [23.7, 0.15], [23.7, 4.2], [21.8, 4.2]], D, 3.7, M.deck, g);
+    flight(23.7, 26.9, 4, 3.7, H, 0.15, 4.2, M.deck, g);
+    slabPoly([[26.9, 0.15], [32.17, 0.15], [32.17, 4.2], [26.9, 4.2]], D, H, M.deck, g);
+    owall([[31.37, 0.53], [31.89, 0.53], [31.89, 3.65], [31.21, 2.79], [31.37, 0.53]], 0.1, H, H + 0.45, M.conc, g);
+    slabPoly([[31.37, 0.53], [31.89, 0.53], [31.89, 3.65], [31.21, 2.79]], H, H + 0.4, M.earth, g);
+    [[31.72, 1.85], [31.64, 2.44]].forEach(function (p) { pot(p[0], H + 0.4, p[1], g); });
+    // steel portal frames at both ends of the deck (drawn as "future expansion" on the axonometric)
+    [[-1.04, -0.15], [31.4, 32.17]].forEach(function (r) {
+      var xa = r[0], xb = r[1], zc0 = 1.0, zc1 = 3.6, xe = xa < 0 ? xa : xb - 0.1, yb = xa < 0 ? H : H;
+      [[xe, zc0], [xe, zc1 - 0.1]].forEach(function (p) { box(p[0], p[0] + 0.1, yb, yb + 2.3, p[1], p[1] + 0.1, M.teal, g); });
+      box(xe, xe + 0.1, yb + 2.2, yb + 2.3, zc0, zc1, M.teal, g);
+      box(xa, xb, yb, yb + 0.1, zc0, zc0 + 0.1, M.teal, g); box(xa, xb, yb, yb + 0.1, zc1 - 0.1, zc1, M.teal, g);
+      box(xa, xb, yb + 2.2, yb + 2.3, zc0, zc0 + 0.1, M.teal, g); box(xa, xb, yb + 2.2, yb + 2.3, zc1 - 0.1, zc1, M.teal, g);
     });
+    g.children.forEach(function (c) { c.position.z -= Z1F; });
   })();
 
-  // ---------- upper brick walls ----------
+  // ---------- first-floor walls and towers ----------
   (function () {
-    var g = G.upper;
-    // north tower around the curatorial space
-    box(3.4, 5.9, 4.3, 8.2, 3.4, 3.64, M.jaali, g);
-    box(6.6, 8.3, 3.3, 7.8, 3.4, 3.64, M.brick, g);
-    box(3.4, 3.64, 4.3, 8.2, 0.04, 3.4, M.jaali, g);
-    box(3.64, 6.6, 3.3, 8.2, -0.2, 0.04, M.jaali, g);
-    box(6.6, 8.3, 3.3, 7.8, -0.2, 0.04, M.jaali, g);
-    // tall wall behind the forum
-    box(12.9, 14.3, 3.3, 6.8, -0.2, 0.04, M.brick, g);
-    box(14.3, 15.9, 3.3, 6.98, -0.2, 0.04, M.jaali, g);
-    box(17.0, 18.2, 3.3, 7.3, -0.2, 0.04, M.jaali, g);
-    box(18.2, 19.0, 3.3, 7.3, -0.2, 0.04, M.brick, g);
-    box(12.9, 13.14, 3.3, 6.8, 0.04, 2.0, M.jaali, g);
-    box(17.7, 21.3, 3.3, 6.0, 2.0, 2.22, M.jaali, g);
-    // south tower around the interactive gallery
-    box(25.4, 30.4, 4.3, 8.6, 3.46, 3.7, M.jaali, g);
-    box(30.16, 30.4, 4.3, 8.6, 0.04, 3.46, M.jaali, g);
-    box(25.4, 30.4, 4.3, 8.6, -0.2, 0.04, M.jaali, g);
-    box(25.4, 25.64, 4.3, 8.6, 0.04, 1.5, M.brick, g);
-    box(21.8, 22.7, 4.3, 7.7, 3.46, 3.7, M.brick, g);
-    box(21.8, 22.7, 4.3, 7.7, -0.2, 0.04, M.brick, g);
+    var g = G.upper, D = 3.3, H = 4.3, Z0 = 0.26, Z1 = 0.52;
+    // north tower (curatorial space): alley wall with a tall opening, slanted jaali wall on the field side
+    box(3.63, 4.18, H, 8.2, Z0, Z1, M.brick, g); box(4.33, 4.99, H, 8.2, Z0, Z1, M.jaali, g);
+    box(4.99, 6.87, 6.6, 8.2, Z0, Z1, M.jaali, g);
+    box(6.87, 7.32, D, 7.8, Z0, Z1, M.brick, g); box(7.47, 8.91, D, 7.8, Z0, Z1, M.jaali, g);
+    obox(3.64, 2.05, 6.08, 1.72, 0.26, H, 8.2, M.jaali, g);
+    obox(6.08, 1.72, 8.91, 1.76, 0.2, 6.6, 7.8, M.brick, g);
+    // tall wall behind the forum, with a door
+    box(12.64, 13.51, D, 6.8, Z0, Z1, M.brick, g); box(13.66, 15.9, D, 6.98, Z0, Z1, M.jaali, g);
+    box(15.9, 17.0, 5.6, 6.98, Z0, Z1, M.jaali, g);
+    box(17.0, 17.39, D, 7.3, Z0, Z1, M.jaali, g); box(17.39, 18.02, D, 7.3, Z0, Z1, M.brick, g); box(18.15, 19.19, D, 7.3, Z0, Z1, M.jaali, g);
+    // slanted jaali wall between the tree void and the upper seating
+    obox(17.91, 2.55, 20.89, 2.2, 0.26, D, 6.0, M.jaali, g);
+    // south tower (interactive gallery): alley wall with a tall opening, jaali on the field side, open below the end beam
+    box(21.81, 23.56, D, 7.7, Z0, Z1, M.jaali, g); box(23.69, 24.08, D, 7.7, Z0, Z1, M.brick, g); box(24.23, 24.5, D, 7.7, Z0, Z1, M.jaali, g);
+    box(24.5, 26.85, 6.6, 8.6, Z0, Z1, M.jaali, g);
+    box(26.85, 27.18, H, 8.6, Z0, Z1, M.brick, g); box(27.31, 29.54, H, 8.6, Z0, Z1, M.jaali, g); box(29.67, 30.12, H, 8.6, Z0, Z1, M.brick, g);
+    box(25.75, 30.14, H, 8.6, 3.94, 4.2, M.jaali, g);
+    tag(box(26.87, 27.26, H, 8.6, 3.81, 4.2, M.conc, g), 'column'); tag(box(29.77, 30.14, H, 8.6, 3.68, 4.2, M.conc, g), 'column');
+    box(29.9, 30.14, 6.6, 8.6, Z1, 3.68, M.jaali, g);
+    g.children.forEach(function (c) { c.position.z -= Z1F; });
   })();
 
   // ---------- steel canopies, cage, lanterns ----------
@@ -829,7 +903,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     canopy(CP.pink, M.pink, M.purple, g);
     canopy(CP.teal, M.teal, M.purple, g);
     cyl(16.4, 3.3, 7.3, 3.15, 0.05, M.pink, g);
-    cyl(20.55, 6.0, 7.3, 2.1, 0.05, M.pink, g);
+    cyl(20.2, 6.0, 7.3, 2.28, 0.05, M.pink, g);
     // teal cage over the stair tower, with its roof reaching over the arch bay
     var y0 = 4.6, y1 = 7.1;
     [[8.4, 3.5, y0], [8.4, 5.9, y0], [11.1, 5.9, y0], [11.1, 3.5, 3.3], [12.7, 3.5, 3.3]].forEach(function (p) {
@@ -1006,7 +1080,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     var gDeck = new THREE.Group(); G.people.add(gDeck); G.peopleDeck = gDeck;
     var keep = G.people;
     G.people = gDeck;
-    [[14.2, 3.3, 3.0, 2], [15.6, 3.3, 4.1, 3, 1], [16.6, 3.3, 2.4, 0], [19.2, 3.8, 3.6, 5, 1], [2.4, 4.3, 2.2, 6], [27.6, 4.3, 1.8, 3], [23.6, 4.3, 4.0, 1, 1], [9.8, 3.3, 4.8, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
+    [[14.2, 3.3, 3.0, 2], [15.6, 3.3, 4.1, 3, 1], [16.6, 3.3, 2.4, 0], [19.2, 3.43, 3.6, 5, 1], [2.4, 4.3, 2.2, 6], [27.6, 4.3, 1.8, 3], [22.6, 3.7, 3.0, 1, 1], [9.8, 3.3, 4.8, 4]].forEach(function (p) { person(p[0], p[1], p[2], p[3], p[4]); });
     G.people = keep;
   })();
 
@@ -1560,7 +1634,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
 
   // ---------- real bricks where the 1:1 and 1:10 boxes sit ----------
   // A 1.5 m x 0.7 m patch of the field-side jaali wall of the north room is rebuilt brick by brick.
-  var SP = { x0: 2.25, x1: 3.75, y0: 0.85, y1: 1.55, z0: 3.5, z1: 3.7 };
+  var SP = { x0: 2.25, x1: 3.75, y0: 0.85, y1: 1.55, z0: 3.58, z1: 3.76 }, SPZ = (SP.z0 + SP.z1) / 2;
   var COURSES = 9, PITCH = (SP.y1 - SP.y0) / COURSES, BRICK = 0.24, PERIOD = 0.36, BED = 0.01;
   var brickMat = A.reg('pbrick', new THREE.MeshStandardMaterial({ color: 0x9d988c, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }));
   var bedMat = A.reg('pmortar', new THREE.MeshStandardMaterial({ color: 0xbdb9ae, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
@@ -1571,11 +1645,11 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
   (function () {
     var wall = null;
     G.ground.children.forEach(function (o) {
-      if (o.material === M.jaali && Math.abs(o.position.x - 3.675) < 0.01 && Math.abs(o.position.y - 0.95) < 0.01 && Math.abs(o.position.z - 3.6) < 0.01) wall = o;
+      if (o.material === M.jaali && Math.abs(o.position.x - 4.0) < 0.01 && Math.abs(o.position.y - 0.95) < 0.01 && Math.abs(o.position.z - SPZ) < 0.01) wall = o;
     });
     if (!wall) return;
     G.ground.remove(wall); wall.geometry.dispose();
-    A.box(0.35, SP.x0, 0.15, 1.75, SP.z0, SP.z1, M.jaali, G.ground);
+    A.box(1.0, SP.x0, 0.15, 1.75, SP.z0, SP.z1, M.jaali, G.ground);
     A.box(SP.x1, 7, 0.15, 1.75, SP.z0, SP.z1, M.jaali, G.ground);
     A.box(SP.x0, SP.x1, 0.15, SP.y0, SP.z0, SP.z1, M.jaali, G.ground);
     A.box(SP.x0, SP.x1, SP.y1, 1.75, SP.z0, SP.z1, M.jaali, G.ground);
@@ -1592,7 +1666,7 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
     }
     if (!oneVoid) return;
     // 1:1 sample: the end of one brick as a closed solid, and the outline of the brick below the void
-    var e = 0.0005, x0 = oneVoid.x - 0.09, z0 = 3.6 - 0.075, z1 = 3.6 + 0.075, y0 = oneVoid.y;
+    var e = 0.0005, x0 = oneVoid.x - 0.09, z0 = SPZ - 0.075, z1 = SPZ + 0.075, y0 = oneVoid.y;
     A.box(x0 + e, oneVoid.x, y0 + e, y0 + 0.07 - e, z0 + e, z1 - e, brickMat, sample);
     var pts = [[oneVoid.x + 0.004, z0 + 0.004], [oneVoid.x + 0.06 - 0.004, z0 + 0.004], [oneVoid.x + 0.06 - 0.004, z1 - 0.004], [oneVoid.x + 0.004, z1 - 0.004]].map(function (q) { return new THREE.Vector3(q[0], y0 + 0.001, q[1]); });
     sample.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8a8478 })));
@@ -1664,8 +1738,8 @@ input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--
 
   function boxAt(s) {
     var w = 0.15 * s, h = 0.07 * s, cx = 15.5, cz = 14, y0 = 0;
-    if (s === 1 && oneVoid) { cx = oneVoid.x - 0.015; cz = 3.6; y0 = oneVoid.y; }
-    else if (s <= 10) { cx = 3; cz = 3.6; y0 = SP.y0; }
+    if (s === 1 && oneVoid) { cx = oneVoid.x - 0.015; cz = SPZ; y0 = oneVoid.y; }
+    else if (s <= 10) { cx = 3; cz = SPZ; y0 = SP.y0; }
     else if (s === 100) { cx = parseFloat($('pmPos').value); cz = 6.5; }
     return { x0: cx - w / 2, x1: cx + w / 2, y0: y0, y1: y0 + h, z0: cz - w / 2, z1: cz + w / 2, w: w, h: h, cx: cx, cz: cz };
   }
@@ -2073,6 +2147,8 @@ html[lang="en"] .row { grid-template-columns: 6.6em minmax(0, 1fr) 3.6em; }
     "推估尺寸": "Estimated size",
     "長": "Length",
     "寬": "Width",
+    "約5m，最寬約6.3m": "About 5 m, up to about 6.3 m",
+    "開啟1:50模型頁": "Open the 1:50 model page (in Chinese)",
     "這不是測繪。圖面的比例尺互相矛盾（換算長度25至31m），這裡採用與官方面積332㎡最吻合的31m，高度再用照片中的人物比例校正。": "This is not a survey. The scale bars on the drawings contradict each other (giving lengths from 25 to 31 m). The model uses 31 m, which best matches the official floor area of 332 m², and heights were then checked against the people in the photographs.",
     "擬真模式使用六款 AI 合成寫實人物，並非現場居民照片。人物為會朝向鏡頭的平面剪影；從空地看或站上平台更適合觀察材質。": "Realistic mode uses six AI-generated figures; they are not photographs of residents. The figures are flat cut-outs that turn to face the camera. The \"From the field\" and \"On the deck\" views are better for looking at materials.",
     "人物貼圖未完整載入，暫用比例人物。": "The figure images did not all load, so scale figures are shown instead.",
